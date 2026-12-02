@@ -46,6 +46,17 @@ export function visibilityCheckbox(checked: boolean, onChange: (visible: boolean
   return label;
 }
 
+/**
+ * Colour a `.fill-slider`'s track up to the thumb (CSS reads `--fill`). Call it after the
+ * value changes, by the user or in code.
+ */
+export function showFill(slider: HTMLInputElement): void {
+  const min = Number(slider.min || 0);
+  const max = Number(slider.max || 100);
+  const fraction = max > min ? (Number(slider.value) - min) / (max - min) : 0;
+  slider.style.setProperty('--fill', `${fraction * 100}%`);
+}
+
 /** Show/hide for the popovers opened from the top bar and the tool rail. */
 export class Popover {
   readonly element: HTMLElement;

@@ -1,6 +1,6 @@
 import type { BrushSettings } from '../brush/brushSettings';
 import { PRESSURE_CURVE_PRESETS, type PressureCurvePreset } from '../brush/pressureCurve';
-import { Popover, row } from './formRows';
+import { Popover, row, showFill } from './formRows';
 
 interface Binding {
   refresh(settings: BrushSettings): void;
@@ -60,15 +60,19 @@ export class BrushPanel extends Popover {
   ): HTMLElement {
     const input = document.createElement('input');
     Object.assign(input, { type: 'range', min: String(min), max: String(max), step: String(step) });
+    input.className = 'fill-slider';
+    input.setAttribute('aria-label', label);
     const output = document.createElement('output');
     input.addEventListener('input', () => {
       set(this.settings(), Number(input.value));
       output.textContent = format(Number(input.value));
+      showFill(input);
     });
     this.bindings.push({
       refresh(s) {
         input.value = String(get(s));
         output.textContent = format(get(s));
+        showFill(input);
       },
     });
     return row(label, input, output);

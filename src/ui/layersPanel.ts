@@ -5,7 +5,7 @@ import type { Editor } from '../document/editor';
 import type { LayerId, RasterLayer } from '../document/paintDocument';
 import { hexToRgb, rgbToHex } from './color';
 import { BlockSection, type BlockSectionActions } from './blockSection';
-import { visibilityCheckbox } from './formRows';
+import { showFill, visibilityCheckbox } from './formRows';
 import { icon } from './iconButton';
 import type { Thumbnails } from './thumbnails';
 
@@ -169,7 +169,7 @@ export class LayersPanel {
 
     const opacity = document.createElement('input');
     Object.assign(opacity, { type: 'range', min: '0', max: '1', step: '0.01', value: String(layer.opacity) });
-    opacity.className = 'layer-opacity';
+    opacity.className = 'fill-slider layer-opacity';
     opacity.setAttribute('aria-label', 'Opacity');
     showFill(opacity);
     const output = document.createElement('output');
@@ -253,9 +253,4 @@ function button(text: string, onClick: () => void, title: string): HTMLButtonEle
   b.setAttribute('aria-label', title);
   b.addEventListener('click', onClick);
   return b;
-}
-
-/** Colour the slider's track up to the thumb (CSS reads `--fill`). */
-function showFill(slider: HTMLInputElement): void {
-  slider.style.setProperty('--fill', `${Number(slider.value) * 100}%`);
 }
