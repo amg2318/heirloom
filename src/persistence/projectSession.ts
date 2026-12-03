@@ -72,6 +72,28 @@ export const QUOTA_MESSAGE = 'Storage is full: your latest changes are not saved
  */
 const LOCK_WAIT_MS = 2000;
 
+/** A version's canvases, loaded beside the workspace to be looked at (see `loadVersionPreview`). */
+export interface VersionPreview {
+  version: VersionEntry;
+  /** Back to front; ids start with PREVIEW_PREFIX. */
+  canvases: PaintDocument[];
+  /** Each canvas's saved previews, to seed into the renderer so it shows at once (null: none saved). */
+  previews: { canvasId: string; tiles: PreviewTile[] | null }[];
+  /** Let go of the canvases' tiles. */
+  release(): void;
+}
+
+/** Canvas ids of a version being previewed start with this, so they never clash with the workspace's. */
+export const PREVIEW_PREFIX = 'preview:';
+
+/** A record with its canvas id, and the canvas its block links to, moved into the preview ids. */
+function previewRecord(record: CanvasRecord): CanvasRecord {
+  const block = record.inherited;
+  const inherited =
+    block?.source.kind === 'linked' ? { ...block, source: { ...block.source, canvasId: PREVIEW_PREFIX + block.source.canvasId } } : block;
+  return { ...record, id: PREVIEW_PREFIX + record.id, inherited };
+}
+
 export class ProjectSession {
   readonly hashes: TileHashes;
   readonly backing: DiskTileBackingStore;
@@ -118,7 +140,9 @@ export class ProjectSession {
       // The tile is kept in memory instead, so nothing is lost yet; but saving will fail the same way.
       if (isQuotaError(error)) this.setStatus({ state: 'error', message: QUOTA_MESSAGE, quota: true });
     };
-    renderer.onCompositeChanged = (canvasId) => this.saver.previewsDirty.add(canvasId);
+    renderer.onCompositeChanged = (canvasId) => {
+      if (!canvasId.startsWith(PREVIEW_PREFIX)) this.saver.previewsDirty.add(canvasId);
+    };
     this.saver = new ProjectSaver({
       workspace,
       hashes: this.hashes,
@@ -266,6 +290,41 @@ export class ProjectSession {
       if (previews[i]) renderer.seedPreviews(r.id, previews[i]!);
     });
     return previews;
+  }
+
+  /**
+   * A version's canvases, to look at without changing the workspace. They
+   * are built in the workspace's tile store (tiles the working copy also has
+   * are shared, not loaded again) under `preview:` ids, so the renderer keeps
+   * them apart from the live canvases. Null if they don't fit in tile memory.
+   * Call `release()` when done.
+   */
+  async loadVersionPreview(version: VersionEntry): Promise<VersionPreview | null> {
+    const { workspace, renderer, storage } = this.deps;
+    const copy = await storage.readProject(version.manifestId);
+    if (!copy) throw new Error('This version has no saved state');
+    const fresh: TileId[] = [];
+    const docs: PaintDocument[] = [];
+    const release = (): void => {
+      for (const doc of docs) for (const layer of doc.layers) for (const id of layer.tiles.values()) workspace.store.release(id);
+      docs.length = 0;
+    };
+    for (const record of copy.records) {
+      const doc = canvasFromRecord(previewRecord(record), workspace.store, this.hashes, (tileId) => fresh.push(tileId));
+      if (!doc) {
+        release();
+        return null;
+      }
+      docs.push(doc);
+    }
+    renderer.adoptStoredTiles(fresh);
+    const previews = await Promise.all(copy.records.map((r) => this.loadPreviews(r)));
+    return {
+      version,
+      canvases: docs,
+      previews: previews.map((tiles, i) => ({ canvasId: docs[i]!.id, tiles })),
+      release,
+    };
   }
 
   /**
