@@ -307,6 +307,20 @@ body {
   margin-top: 3px; /* redo sits 9 px under undo */
 }
 
+/* While a past version is shown: everything dimmed and off (Figma node 88:964). */
+.tool-rail.disabled {
+  background: rgba(30, 30, 32, 0.5);
+}
+
+.tool-rail.disabled > * {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.tool-rail.disabled .icon-button:disabled {
+  opacity: 0.5; /* not the extra dimming of a lone disabled button */
+}
+
 /* Short screens (e.g. a laptop browser window): tighten the extra space around the rail's groups. */
 @media (max-height: 820px) {
   .tool-rail {

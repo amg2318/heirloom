@@ -111,7 +111,21 @@ export class ToolRail {
     this.actions.settingsChanged();
   }
 
-  update(state: { tool: Tool; color: RGB; settings: BrushSettings; brushMenuOpen: boolean; brushSettingsOpen: boolean; canUndo: boolean; canRedo: boolean }): void {
+  /**
+   * `disabled`: nothing on the rail works (a past version is shown on the
+   * canvas); it is dimmed, and a tap on it falls through to the tap that
+   * goes back to the current state.
+   */
+  update(state: {
+    tool: Tool;
+    color: RGB;
+    settings: BrushSettings;
+    brushMenuOpen: boolean;
+    brushSettingsOpen: boolean;
+    canUndo: boolean;
+    canRedo: boolean;
+    disabled: boolean;
+  }): void {
     // The Brush button stands for every brush and the paint bucket.
     const shown = state.tool === 'fill' ? 'brush' : state.tool;
     for (const [tool, b] of this.toolButtons) b.classList.toggle('active', tool === shown);
@@ -122,8 +136,10 @@ export class ToolRail {
     this.settings = state.settings;
     this.size.setValue(state.settings.diameter);
     this.opacity.setValue(state.settings.opacity);
-    this.undoButton.disabled = !state.canUndo;
-    this.redoButton.disabled = !state.canRedo;
+    this.element.classList.toggle('disabled', state.disabled);
+    for (const b of [...this.toolButtons.values(), this.swatch, this.brushSettingsButton]) b.disabled = state.disabled;
+    this.undoButton.disabled = state.disabled || !state.canUndo;
+    this.redoButton.disabled = state.disabled || !state.canRedo;
   }
 
   private showOpen(button: HTMLButtonElement, open: boolean): void {

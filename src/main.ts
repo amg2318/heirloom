@@ -996,6 +996,7 @@ async function main(): Promise<void> {
       brushSettingsOpen: brushPanel.visible,
       canUndo: workspace.history.canUndo,
       canRedo: workspace.history.canRedo,
+      disabled: versionPreview.active,
     });
     settingsPanel.update({ projectName: project.project?.name ?? '', arrowsShown: arrowControls.shown });
     layersPanel.update();
