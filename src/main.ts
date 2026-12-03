@@ -2,6 +2,7 @@ import { requestReset, resetIfRequested } from './persistence/resetDevice';
 import './style.css';
 import { GESTURES, INHERITANCE_DEPTH_WARNING, TILE_BYTES } from './config';
 import { buildCanvasState } from './app/compositeState';
+import { FillController } from './app/fillController';
 import { StrokeController, type ActiveStroke } from './app/strokeController';
 import { buildExport, isStandalone, saveMeasurements, type SessionInfo } from './debug/exportMeasurements';
 import { Hud } from './debug/hud';
@@ -356,6 +357,13 @@ async function main(): Promise<void> {
   });
   updateCompositeState();
 
+  const fills = new FillController(renderer, tools, {
+    strokeActive: () => strokes.stroke !== null,
+    poolFull() {
+      showBanner('Tile memory is full: that fill could not be kept. Delete or clear layers to free memory.');
+    },
+    requestFrame,
+  });
   const strokes = new StrokeController(renderer, tools, {
     liveStrokeChanged(stroke) {
       liveStroke = stroke;
@@ -374,7 +382,7 @@ async function main(): Promise<void> {
     if (!doc) return null;
     workspace.setActiveCanvas(doc.id);
     return workspace.editor(doc.id);
-  });
+  }, fills);
 
   // --- canvas size and devicePixelRatio -----------------------------------
 

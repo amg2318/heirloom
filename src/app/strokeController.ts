@@ -7,6 +7,7 @@ import { DirtyTiles } from '../document/tiles';
 import type { PenSample } from '../input/penSample';
 import type { Renderer, StrokeStyle } from '../render/renderer';
 import type { ToolState } from '../tools/tools';
+import type { FillController } from './fillController';
 
 export interface ActiveStroke {
   canvasId: CanvasId;
@@ -45,12 +46,15 @@ export class StrokeController {
   private readonly dirty = new DirtyTiles();
   private active: ActiveStroke | null = null;
   private editor: Editor | null = null;
+  /** With the paint bucket: where the pen went down; it fills on pen-up (not if the touch became a gesture). */
+  private pendingFill: { editor: Editor; point: { x: number; y: number } } | null = null;
 
   constructor(
     private readonly renderer: Renderer,
     private readonly tools: ToolState,
     private readonly events: StrokeEvents,
     private readonly targetAt: StrokeTarget,
+    private readonly fill: FillController,
   ) {
     this.engine = new StrokeEngine(tools.brush);
   }
@@ -64,7 +68,10 @@ export class StrokeController {
     if (!editor) return;
     this.editor = editor;
     const sample = this.toCanvas(workspaceSample);
-    if (this.tools.current === 'fill' && !sample.isEraser) return; // the paint bucket fills on a tap instead
+    if (this.tools.current === 'fill' && !sample.isEraser) {
+      this.pendingFill = { editor, point: { x: sample.x, y: sample.y } };
+      return;
+    }
     // The eraser end of a pen erases for this stroke, whatever tool is selected.
     const mode: StrokeMode = sample.isEraser || this.tools.current === 'eraser' ? 'erase' : 'paint';
     const settings: BrushSettings = mode === 'erase' ? this.tools.eraser : this.tools.brush;
@@ -85,6 +92,12 @@ export class StrokeController {
   }
 
   end(): void {
+    if (this.pendingFill) {
+      const { editor, point } = this.pendingFill;
+      this.pendingFill = null;
+      void this.fill.fill(editor, point);
+      return;
+    }
     const stroke = this.active;
     const editor = this.editor;
     if (!stroke || !editor) return;
@@ -114,6 +127,7 @@ export class StrokeController {
    * the canvas recomposites without it.
    */
   discard(): void {
+    this.pendingFill = null;
     const stroke = this.active;
     if (!stroke) return;
     this.engine.end();
