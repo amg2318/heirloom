@@ -68,9 +68,10 @@ export class LayerTransformMode {
     this.element.hidden = true;
     this.body.className = 'block-transform-body';
     this.body.title = 'Drag to move';
-    this.bar.className = 'block-transform-bar panel';
+    this.bar.className = 'block-transform-bar layer-transform-bar panel';
     this.bar.append(
       Object.assign(document.createElement('span'), { textContent: 'Transform layer' }),
+      button('Fit', () => this.fit()),
       button('Flip H', () => this.flip('flipX')),
       button('Flip V', () => this.flip('flipY')),
       button('Cancel', () => this.stop()),
@@ -218,6 +219,16 @@ export class LayerTransformMode {
     if (!doc.hasLayer(layerId)) return false;
     const now = doc.layer(layerId).tiles;
     return now.size === tiles.length && tiles.every(([k, id]) => now.get(k) === id);
+  }
+
+  /** Scale the content to fit the canvas, centred and upright (like Refit, but still adjustable). */
+  private fit(): void {
+    const s = this.session;
+    if (!s) return;
+    const { width, height } = this.host.workspace.canvas(s.canvasId);
+    const scale = Math.min(width / s.bounds.width, height / s.bounds.height);
+    s.placement = { ...s.placement, x: width / 2, y: height / 2, scale, rotation: 0 };
+    this.host.requestFrame();
   }
 
   private flip(axis: 'flipX' | 'flipY'): void {
