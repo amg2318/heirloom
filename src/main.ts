@@ -248,7 +248,7 @@ async function main(): Promise<void> {
       canvasDrag = null;
       return;
     }
-    const snap = canvasPanel.snapping;
+    const snap = settingsPanel.snapping;
     const others = snap.edges ? workspace.canvases.filter((c) => c.id !== id).map((c) => c.placement) : [];
     const to = snapPosition(
       { x: canvasDrag.from.x + dx, y: canvasDrag.from.y + dy, width: doc.width, height: doc.height },
