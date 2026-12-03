@@ -168,15 +168,22 @@ export function fitPlacement(crop: BlockCrop | undefined, sourceSize: Size, inhe
 
 /** Source canvas pixels → inheritor canvas pixels. */
 export function sourceToInheritor(block: InheritedBlock, sourceSize: Size): Affine {
-  const p = block.placement;
   const crop = cropRect(block.crop, sourceSize);
-  const cx = crop.x + crop.width / 2;
-  const cy = crop.y + crop.height / 2;
+  return placementAffine(block.placement, { x: crop.x + crop.width / 2, y: crop.y + crop.height / 2 });
+}
+
+/**
+ * The map a placement describes, for content whose centre is `from`: move
+ * `from` to the origin, flip and scale, rotate, then move to (p.x, p.y).
+ * Used by the block (from = the crop's centre) and by a layer's on-canvas
+ * transform (from = the centre of its painted content).
+ */
+export function placementAffine(p: Omit<BlockPlacement, 'mode'>, from: { x: number; y: number }): Affine {
+  const { x: cx, y: cy } = from;
   const sx = p.scale * (p.flipX ? -1 : 1);
   const sy = p.scale * (p.flipY ? -1 : 1);
   const cos = Math.cos(p.rotation);
   const sin = Math.sin(p.rotation);
-  // Translate the crop centre to the origin, flip and scale, rotate, then move to (x, y).
   const a = cos * sx;
   const b = sin * sx;
   const c = -sin * sy;

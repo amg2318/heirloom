@@ -17,6 +17,10 @@ export interface LayerActions {
   placeLayer(id: LayerId, m: Affine, label: string): void;
   /** Scale and centre the layer's content to fit the canvas (asynchronous: reads the pixels first). */
   refitLayer(id: LayerId): void;
+  /** Start transforming the layer on the canvas, or finish (Done) if it already is. */
+  toggleTransform(id: LayerId): void;
+  /** The layer being transformed on the canvas, if any. */
+  transformingLayer(): LayerId | null;
 }
 
 const BLEND_MODES: { mode: BlendMode; label: string }[] = [
@@ -54,6 +58,7 @@ export class LayersPanel {
   private blendSelect: HTMLSelectElement | null = null;
   private effectSelect: HTMLSelectElement | null = null;
   private levelsInput: HTMLInputElement | null = null;
+  private transformButton: HTMLButtonElement | null = null;
   private opacityDrag = 0;
   /** Whether the active layer's card shows its details; tapping the active card toggles it. */
   private expanded = true;
@@ -141,6 +146,11 @@ export class LayersPanel {
     if (this.opacityOutput) this.opacityOutput.textContent = `${Math.round(active.opacity * 100)}%`;
     if (this.blendSelect) this.blendSelect.value = active.blendMode;
     if (this.effectSelect) this.effectSelect.value = active.effect?.kind ?? 'none';
+    if (this.transformButton) {
+      const on = this.layerActions.transformingLayer() === active.id;
+      this.transformButton.textContent = on ? 'Done' : 'Transform';
+      this.transformButton.classList.toggle('active', on);
+    }
     if (this.levelsInput && document.activeElement !== this.levelsInput && active.effect?.kind === 'posterize') {
       this.levelsInput.value = String(active.effect.levels);
     }
@@ -154,7 +164,7 @@ export class LayersPanel {
 
   private rebuild(): void {
     const layers = [...this.editor!.doc.layers].reverse();
-    this.opacitySlider = this.opacityOutput = this.blendSelect = this.effectSelect = this.levelsInput = null;
+    this.opacitySlider = this.opacityOutput = this.blendSelect = this.effectSelect = this.levelsInput = this.transformButton = null;
     this.list.replaceChildren(...layers.map((layer) => this.row(layer)));
   }
 
@@ -238,9 +248,9 @@ export class LayersPanel {
     // Placement changes the layer's pixels (a destructive transform: see document/layerTransform).
     const flip = (axis: 'x' | 'y'): void =>
       this.layerActions.placeLayer(layer.id, flipAffine(axis, editor.doc), axis === 'x' ? 'Flip layer horizontally' : 'Flip layer vertically');
-    const transform = button('Transform', () => {}, 'Move, scale and rotate the layer on the canvas');
+    const transform = button('Transform', () => this.layerActions.toggleTransform(layer.id), 'Move, scale and rotate the layer on the canvas');
     const refit = button('Refit', () => this.layerActions.refitLayer(layer.id), 'Fit the layer’s content inside the canvas');
-    transform.disabled = true; // built in the next step
+    this.transformButton = transform;
     const placement = buttonGrid(
       transform,
       refit,

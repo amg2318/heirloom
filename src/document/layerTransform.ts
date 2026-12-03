@@ -62,6 +62,34 @@ export function fitAffine(bounds: Rect, canvas: Size): Affine {
   return { a: s, b: 0, c: 0, d: s, e, f };
 }
 
+/**
+ * The pixels inside `bounds` as straight (not premultiplied) RGBA, row by
+ * row, from tiles read back as premultiplied RGBA: an image for previewing
+ * a layer transform with the 2D canvas API.
+ */
+export function contentImage(tiles: Iterable<[TileKey, Uint8Array | null]>, bounds: Rect): Uint8ClampedArray<ArrayBuffer> {
+  const out = new Uint8ClampedArray(bounds.width * bounds.height * 4);
+  for (const [key, rgba] of tiles) {
+    if (!rgba) continue;
+    const { tx, ty } = tileCoords(key);
+    const part = intersect({ x: tx * TILE_SIZE, y: ty * TILE_SIZE, width: TILE_SIZE, height: TILE_SIZE }, bounds);
+    if (!part) continue;
+    for (let y = part.y; y < part.y + part.height; y++) {
+      for (let x = part.x; x < part.x + part.width; x++) {
+        const i = ((y - ty * TILE_SIZE) * TILE_SIZE + (x - tx * TILE_SIZE)) * 4;
+        const a = rgba[i + 3]!;
+        if (a === 0) continue;
+        const o = ((y - bounds.y) * bounds.width + (x - bounds.x)) * 4;
+        out[o] = (rgba[i]! * 255) / a;
+        out[o + 1] = (rgba[i + 1]! * 255) / a;
+        out[o + 2] = (rgba[i + 2]! * 255) / a;
+        out[o + 3] = a;
+      }
+    }
+  }
+  return out;
+}
+
 /** A new tile and the old tiles (by key) its pixels are sampled from. */
 export interface ResamplePlanTile {
   key: TileKey;

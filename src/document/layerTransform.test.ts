@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyAffine, type Affine } from './inheritedBlock';
 import { TILE_SIZE } from '../config';
-import { contentBounds, fitAffine, flipAffine, IDENTITY, planResample } from './layerTransform';
+import { contentBounds, contentImage, fitAffine, flipAffine, IDENTITY, planResample } from './layerTransform';
 import { tileKey } from './tiles';
 
 const canvas = { width: 1024, height: 512 }; // 4 × 2 tiles of 256
@@ -33,6 +33,15 @@ describe('contentBounds', () => {
 
   it('is null for an empty layer', () => {
     expect(contentBounds([[tileKey(0, 0), tile()]])).toBeNull();
+  });
+});
+
+describe('contentImage', () => {
+  it('copies the pixels inside the bounds, un-premultiplied', () => {
+    const rgba = new Uint8Array(TILE_SIZE * TILE_SIZE * 4);
+    rgba.set([64, 0, 32, 128], (2 * TILE_SIZE + 3) * 4); // pixel (3, 2): half-covered (255, 0, 64)
+    const image = contentImage([[tileKey(0, 0), rgba]], { x: 3, y: 2, width: 2, height: 1 });
+    expect([...image]).toEqual([128, 0, 64, 128, 0, 0, 0, 0]);
   });
 });
 

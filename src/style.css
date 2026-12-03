@@ -1125,6 +1125,31 @@ body {
 
 /* --- Block-transform mode ---------------------------------------------------- */
 
+/* Layer-transform mode reuses the block's handles and bar. Its outline is drawn here (the
+   block's is drawn by the renderer), with a stem up to the rotate handle (ROTATE_OFFSET_PX). */
+.layer-transform .block-transform-body {
+  outline: 2px solid #0a84ff;
+}
+
+.layer-transform .block-transform-body::before {
+  content: '';
+  position: absolute;
+  left: calc(50% - 1px);
+  top: -36px;
+  width: 2px;
+  height: 36px;
+  background: #0a84ff;
+}
+
+/* The layer's content while it is being transformed (positioned by a CSS matrix). */
+.layer-transform-preview {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
 .block-transform {
   position: fixed;
   inset: 0;
