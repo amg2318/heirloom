@@ -1,3 +1,4 @@
+import type { BrushTip } from '../brush/brushSettings';
 import type { Dab } from '../brush/dabs';
 import type { BlendMode, RGB } from '../document/blend';
 import type { Effect } from '../document/effects';
@@ -216,8 +217,11 @@ export interface Renderer {
    */
   compositeTiles(canvasId: CanvasId, level: number, rect: Rect): CompositeTile[];
 
-  /** Clear the stroke mask for a new stroke on `canvasId` (dab coordinates are that canvas's pixels). */
-  beginStroke(canvasId: CanvasId): void;
+  /**
+   * Clear the stroke mask for a new stroke on `canvasId` (dab coordinates are
+   * that canvas's pixels), whose dabs are stamped with `tip`.
+   */
+  beginStroke(canvasId: CanvasId, tip: BrushTip): void;
   addStrokeDabs(dabs: readonly Dab[]): void;
   /** Replace the temporary predicted dabs ([] clears them). */
   setPredictedDabs(dabs: readonly Dab[]): void;

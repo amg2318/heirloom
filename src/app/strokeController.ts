@@ -73,7 +73,7 @@ export class StrokeController {
       style: { color: [...settings.color], opacity: settings.opacity, mode },
     };
     this.dirty.clear();
-    this.renderer.beginStroke(editor.doc.id);
+    this.renderer.beginStroke(editor.doc.id, settings.tip);
     this.queueDabs(this.engine.begin(sample, settings), []);
     this.events.liveStrokeChanged(this.active);
   }

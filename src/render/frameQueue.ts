@@ -1,3 +1,4 @@
+import type { BrushTip } from '../brush/brushSettings';
 import type { Size } from './renderCore';
 import type { Dab, MergeJob, Rgba8, StrokeStyle } from './renderer';
 import type { Affine } from '../document/inheritedBlock';
@@ -24,9 +25,15 @@ export interface TileCopy {
   height: number;
 }
 
+/** Dabs stamped with one brush tip (the tip goes into each dab's instance data). */
+export interface DabBatch {
+  dabs: Dab[];
+  tip: BrushTip;
+}
+
 export type FrameOp =
   | { kind: 'clearMask' }
-  | { kind: 'dabs'; dabs: Dab[] }
+  | ({ kind: 'dabs' } & DabBatch)
   | { kind: 'merge'; jobs: MergeJob[]; style: StrokeStyle; canvas: Size }
   /** Zero `zero` slots, then run `copies` in order (resizing a canvas). */
   | { kind: 'copies'; zero: TileSlot[]; copies: TileCopy[] }
@@ -54,27 +61,27 @@ export type TilePool = 'layer' | 'level0' | 'preview';
 export class FrameQueue {
   private ops: FrameOp[] = [];
   private readbacks: Readback[] = [];
-  private prediction: Dab[] = [];
+  private prediction: DabBatch | null = null;
   private predictionChanged = false;
 
   get currentPrediction(): readonly Dab[] {
-    return this.prediction;
+    return this.prediction?.dabs ?? [];
   }
 
   clearMask(): void {
     this.ops.push({ kind: 'clearMask' });
   }
 
-  addDabs(dabs: readonly Dab[]): void {
+  addDabs(dabs: readonly Dab[], tip: BrushTip): void {
     if (dabs.length === 0) return;
     const last = this.ops[this.ops.length - 1];
-    if (last?.kind === 'dabs') last.dabs.push(...dabs);
-    else this.ops.push({ kind: 'dabs', dabs: [...dabs] });
+    if (last?.kind === 'dabs' && last.tip === tip) last.dabs.push(...dabs);
+    else this.ops.push({ kind: 'dabs', dabs: [...dabs], tip });
   }
 
-  setPrediction(dabs: readonly Dab[]): void {
-    if (dabs.length === 0 && this.prediction.length === 0) return;
-    this.prediction = [...dabs];
+  setPrediction(dabs: readonly Dab[], tip: BrushTip): void {
+    if (dabs.length === 0 && this.currentPrediction.length === 0) return;
+    this.prediction = { dabs: [...dabs], tip };
     this.predictionChanged = true;
   }
 
@@ -86,7 +93,7 @@ export class FrameQueue {
     this.readbacks.push(readback);
   }
 
-  drain(): { ops: FrameOp[]; prediction: Dab[] | null; readbacks: Readback[] } {
+  drain(): { ops: FrameOp[]; prediction: DabBatch | null; readbacks: Readback[] } {
     const frame = { ops: this.ops, prediction: this.predictionChanged ? this.prediction : null, readbacks: this.readbacks };
     this.ops = [];
     this.readbacks = [];
@@ -95,21 +102,22 @@ export class FrameQueue {
   }
 }
 
-/** Floats per dab in instance buffers: x, y, radius, opacity. */
-export const DAB_FLOATS = 4;
+/** Floats per dab in instance buffers: x, y, radius, opacity · tip hardness, grain, grain scale, 0. */
+export const DAB_FLOATS = 8;
 
-export function packDabs(dabs: readonly Dab[], target: Float32Array, offsetDabs: number): void {
+export function packDabs({ dabs, tip }: DabBatch, target: Float32Array, offsetDabs: number): void {
   let i = offsetDabs * DAB_FLOATS;
   for (const d of dabs) {
     target[i++] = d.x;
     target[i++] = d.y;
     target[i++] = d.radius;
     target[i++] = d.opacity;
+    target[i++] = tip.hardness;
+    target[i++] = tip.grain;
+    target[i++] = tip.grainScale;
+    target[i++] = 0;
   }
 }
-
-/** Fixed brush hardness: fraction of the radius that is fully opaque. */
-export const DAB_HARDNESS = 0.8;
 
 /** Grow-only Float32Array scratch buffer. */
 export function ensureCapacity(buffer: Float32Array<ArrayBuffer>, floats: number): Float32Array<ArrayBuffer> {

@@ -145,38 +145,63 @@ fn applyEffects(c: vec4f) -> vec4f {
 }
 `;
 
-/** Stamps one round dab per instance into a canvas-sized mask (MAX blending). */
+/**
+ * Stamps one dab per instance into a canvas-sized mask (MAX blending), with
+ * its brush tip: a soft edge and paper grain. The same formula as
+ * `tipCoverage` in brush/brushTip.ts, which must agree.
+ */
 export const DAB_WGSL = /* wgsl */ `
 ${TO_CLIP}
-struct DabUniforms { canvasSize: vec2f, hardness: f32, _pad: f32 };
+struct DabUniforms { canvasSize: vec2f, _pad: vec2f };
 @group(0) @binding(0) var<uniform> u: DabUniforms;
 
 struct VOut {
   @builtin(position) position: vec4f,
   @location(0) local: vec2f,
-  @location(1) radius: f32,
-  @location(2) opacity: f32,
+  @location(1) canvasPos: vec2f,
+  @location(2) @interpolate(flat) dab: vec4f, // x, y, radius, opacity
+  @location(3) @interpolate(flat) tip: vec4f, // hardness, grain, grain scale, 0
 };
 
+// A pseudo-random value 0..1 for an integer lattice point (the same hash as brushTip.ts).
+fn hash2(x: i32, y: i32) -> f32 {
+  var n = u32(x) * 374761393u + u32(y) * 668265263u;
+  n = (n ^ (n >> 13u)) * 1274126177u;
+  n = n ^ (n >> 16u);
+  return f32(n) / 4294967296.0;
+}
+
+// Smooth value noise 0..1.
+fn valueNoise(p: vec2f) -> f32 {
+  let i = vec2i(floor(p));
+  let f = p - floor(p);
+  let s = f * f * (3.0 - 2.0 * f);
+  let top = mix(hash2(i.x, i.y), hash2(i.x + 1, i.y), s.x);
+  let bottom = mix(hash2(i.x, i.y + 1), hash2(i.x + 1, i.y + 1), s.x);
+  return mix(top, bottom, s.y);
+}
+
 @vertex
-fn vs(@builtin(vertex_index) vi: u32, @location(0) dab: vec4f) -> VOut {
+fn vs(@builtin(vertex_index) vi: u32, @location(0) dab: vec4f, @location(1) tip: vec4f) -> VOut {
   var corners = array<vec2f, 4>(vec2f(-1, -1), vec2f(1, -1), vec2f(-1, 1), vec2f(1, 1));
   let extent = dab.z + 1.0;                 // +1 px so the anti-aliased edge fits
   let local = corners[vi] * extent;
   var out: VOut;
   out.position = toClip(dab.xy + local, u.canvasSize);
   out.local = local;
-  out.radius = dab.z;
-  out.opacity = dab.w;
+  out.canvasPos = dab.xy + local;
+  out.dab = dab;
+  out.tip = tip;
   return out;
 }
 
 @fragment
 fn fs(in: VOut) -> @location(0) vec4f {
-  let d = length(in.local);
-  let softEdge = max(in.radius * (1.0 - u.hardness), 1.0);
-  let coverage = clamp((in.radius - d) / softEdge, 0.0, 1.0);
-  return vec4f(coverage * in.opacity);
+  let radius = in.dab.z;
+  let softEdge = max(radius * (1.0 - in.tip.x), 1.0);
+  let edge = clamp((radius - length(in.local)) / softEdge, 0.0, 1.0);
+  let grain = 1.0 - in.tip.y * (1.0 - valueNoise(in.canvasPos / in.tip.z));
+  return vec4f(edge * in.dab.w * grain);
 }
 `;
 

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ROUND_TIP } from '../brush/brushSettings';
 import { TILE_BYTES } from '../config';
 import { TileStore } from '../document/tileStore';
 import { tileKey } from '../document/tiles';
@@ -81,7 +82,7 @@ describe('RenderCore', () => {
     const c = canvas('a', 0);
     core.setCanvases([c]);
     core.buildFrame(view, px);
-    core.beginStroke('a');
+    core.beginStroke('a', ROUND_TIP);
     core.setCanvases([{ ...c, liveStroke: { sourceIndex: 0, style: { color: [0, 0, 0], opacity: 1, mode: 'paint' } } }]);
     core.addDabs([{ x: 10, y: 10, radius: 4, opacity: 1 }, { x: 900, y: 10, radius: 4, opacity: 1 }]);
     const frame = core.buildFrame(view, px);
@@ -397,7 +398,7 @@ describe('RenderCore: inherited blocks', () => {
 
     const drawing = { ...a, liveStroke: { sourceIndex: 0, style: { color: [0, 0, 0] as [number, number, number], opacity: 1, mode: 'paint' as const } } };
     core.setCanvases([drawing, onScreen, offScreen]);
-    core.beginStroke('a');
+    core.beginStroke('a', ROUND_TIP);
     core.addDabs([{ x: 10, y: 10, radius: 4, opacity: 1 }]);
     const during = core.buildFrame(view, px);
     const composited = (f: Frame) => new Set(allComposites(f).map((b) => b.canvasId));
