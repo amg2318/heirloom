@@ -21,7 +21,7 @@ import { applyRetention, type RetentionRules } from './retention';
 import { ActiveTime, addVersionEdit, newVersion, workingCopyUnversioned } from './versions';
 import { renderWorkspaceThumbnail } from './workspaceThumbnail';
 import { DEFAULT_RETENTION } from './storageSettings';
-import type { HeadRecord, VersionEntry } from '../storage/format';
+import type { HeadRecord, LastBrush, VersionEntry } from '../storage/format';
 import type { HeadEdit } from '../storage/service';
 
 /**
@@ -104,6 +104,8 @@ export class ProjectSession {
    */
   onLockFreed: ((id: ProjectId) => void) | null = null;
   private activeTime = new ActiveTime(0, VERSIONS.activeInputWindowMs);
+  /** The tool of the last stroke or fill in this session (saved with the head; null: none yet). */
+  private lastBrush: LastBrush | null = null;
   /** Version operations in progress (one at a time, so each edits the latest version list). */
   private busy: Promise<unknown> = Promise.resolve();
 
@@ -124,7 +126,10 @@ export class ProjectSession {
       readLayerTiles: (ids) => renderer.readLayerTiles(ids),
       readPreviewTiles: (canvasId) => renderer.readPreviewTiles(canvasId),
       view: () => deps.view(),
-      headExtras: () => ({ activeMsSinceVersion: Math.round(this.activeTime.ms) }),
+      headExtras: () => ({
+        activeMsSinceVersion: Math.round(this.activeTime.ms),
+        ...(this.lastBrush ? { lastBrush: this.lastBrush } : {}),
+      }),
     });
     this.scheduler = new AutosaveScheduler(async () => {
       // While the page is hidden, every second counts (it may be closed for good): skip the previews.
@@ -208,6 +213,7 @@ export class ProjectSession {
     const { storage, workspace } = this.deps;
     const opened = await storage.openProject(id);
     this.project = opened.info;
+    this.lastBrush = opened.head?.lastBrush ?? null;
     localStorage.setItem(LAST_PROJECT_KEY, id);
     const copy = await storage.readProject(null);
     if (!copy && this.readOnly) {
@@ -295,6 +301,11 @@ export class ProjectSession {
     void this.saveVersion('auto', 'active-time').catch((error: unknown) => console.error('Automatic version failed:', error));
   }
 
+  /** A stroke or fill was made with this tool: saved with the working copy, and copied into the next version. */
+  noteBrush(brush: LastBrush): void {
+    this.lastBrush = brush;
+  }
+
   /**
    * Make a version of the project as it is now: save the working copy (with
    * up-to-date previews), then point a new version at its manifest. Nothing
@@ -345,6 +356,10 @@ export class ProjectSession {
 
   async renameVersion(id: string, name: string): Promise<void> {
     await this.editVersions((versions) => versions.map((v) => (v.id === id ? { ...v, name } : v)));
+  }
+
+  async setVersionNote(id: string, note: string): Promise<void> {
+    await this.editVersions((versions) => versions.map((v) => (v.id === id ? { ...v, note } : v)));
   }
 
   async pinVersion(id: string, pinned: boolean): Promise<void> {
@@ -443,6 +458,7 @@ export class ProjectSession {
     const head = this.saver.head;
     if (!head) return null;
     const version = newVersion(kind, reason, at, null, null); // null: the working manifest when the worker applies it
+    if (head.lastBrush) version.lastBrush = head.lastBrush;
     const png = await renderWorkspaceThumbnail(
       records.map((r, i) => ({ placement: r, paper: r.paper, paperVisible: r.paperVisible, preview: level4[i] ?? null })),
       VERSIONS.thumbnailPx,

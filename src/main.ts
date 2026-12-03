@@ -425,6 +425,7 @@ async function main(): Promise<void> {
       strokes.begin(sample);
       if (liveStroke) project.scheduler.strokeStarted();
       project.noteActivity();
+      noteBrush();
     },
     strokeMove(samples, predicted) {
       metrics.noteInput(samples, samples[samples.length - 1]?.timeStamp ?? performance.now());
@@ -459,6 +460,14 @@ async function main(): Promise<void> {
       else redo();
     },
   });
+
+  /** Remember the tool of this stroke or fill: versions show it as "Last used". */
+  function noteBrush(): void {
+    const tool = tools.current;
+    if (tool === 'brush') project.noteBrush({ tool, brushId: tools.brushId, size: Math.round(tools.brush.diameter) });
+    else if (tool === 'eraser') project.noteBrush({ tool, size: Math.round(tools.eraser.diameter) });
+    else if (tool === 'fill') project.noteBrush({ tool });
+  }
 
   // --- eyedropper: samples what is on screen (all visible layers + paper) ------------
 

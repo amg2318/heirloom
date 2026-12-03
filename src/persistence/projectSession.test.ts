@@ -78,6 +78,24 @@ describe('ProjectSession versions', () => {
     expect(session.versions.map((v) => v.id)).toEqual([version.id]);
   });
 
+  it('a version keeps the tool last used to paint, and its notes can be changed', async () => {
+    const { session, stroke } = await setup();
+    session.noteBrush({ tool: 'brush', brushId: 'ink', size: 24 });
+    stroke(5);
+    const first = (await session.saveVersion('manual'))!;
+    expect(first.lastBrush).toEqual({ tool: 'brush', brushId: 'ink', size: 24 });
+    expect(first.note).toBe('');
+
+    session.noteBrush({ tool: 'eraser', size: 40 });
+    stroke(9);
+    const second = (await session.saveVersion('manual'))!;
+    expect(second.lastBrush).toEqual({ tool: 'eraser', size: 40 });
+    expect(session.versions.find((v) => v.id === first.id)!.lastBrush?.tool).toBe('brush');
+
+    await session.setVersionNote(first.id, 'Before the sky');
+    expect(session.versions.find((v) => v.id === first.id)!.note).toBe('Before the sky');
+  });
+
   it('an automatic version of an unchanged project is skipped', async () => {
     const { session, stroke } = await setup();
     stroke(5);

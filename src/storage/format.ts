@@ -1,6 +1,7 @@
 import type { BlendMode, RGB } from '../document/blend';
 import { isEffect, type Effect } from '../document/effects';
 import type { InheritedBlock } from '../document/inheritedBlock';
+import { BRUSH_IDS, type BrushId } from '../brush/brushPresets';
 import type { ObjectHash } from './objectCodec';
 import { isObjectHash } from './objectCodec';
 
@@ -96,6 +97,32 @@ export interface VersionEntry {
   pinned: boolean;
   /** File name of the workspace thumbnail (PNG) in `thumbnails/`, if one was made. */
   thumbnail: string | null;
+  /** The user's notes (absent in versions made before notes existed). */
+  note?: string;
+  /** The tool last used to paint before this version was made (absent if unknown). */
+  lastBrush?: LastBrush;
+}
+
+/** The tool of the last stroke or fill: a brush (and its size), the eraser (and its size) or the paint bucket. */
+export interface LastBrush {
+  tool: 'brush' | 'eraser' | 'fill';
+  brushId?: BrushId;
+  /** px */
+  size?: number;
+}
+
+/** A `LastBrush` read from untrusted data (a project file), or undefined if it isn't one. */
+export function parseLastBrush(value: unknown): LastBrush | undefined {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const v = value as Record<string, unknown>;
+  if (v.tool !== 'brush' && v.tool !== 'eraser' && v.tool !== 'fill') return undefined;
+  const out: LastBrush = { tool: v.tool };
+  if (v.tool === 'brush') {
+    if (!BRUSH_IDS.includes(v.brushId as BrushId)) return undefined;
+    out.brushId = v.brushId as BrushId;
+  }
+  if (v.tool !== 'fill' && typeof v.size === 'number' && Number.isFinite(v.size) && v.size > 0) out.size = v.size;
+  return out;
 }
 
 /**
@@ -110,6 +137,8 @@ export interface HeadRecord {
   versions: VersionEntry[];
   /** Active editing time since the last automatic "active time" version (ms). */
   activeMsSinceVersion: number;
+  /** The tool last used to paint (copied into each new version). */
+  lastBrush?: LastBrush;
   updatedAt: number;
 }
 
