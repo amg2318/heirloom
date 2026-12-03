@@ -1019,12 +1019,8 @@ body {
   position: absolute;
   left: 0;
   top: 0;
-  display: flex;
-  gap: 6px;
-  padding: 6px;
-  margin-left: -110px; /* roughly centred under the arrow */
+  translate: -50% 0; /* centred under the arrow */
   pointer-events: auto;
-  white-space: nowrap;
 }
 
 /* While choosing a canvas by tapping: catches the next tap anywhere. */
@@ -1041,10 +1037,6 @@ body {
   left: 50%;
   bottom: calc(env(safe-area-inset-bottom) + 24px);
   transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 8px 8px 16px;
   cursor: default;
 }
 
@@ -1221,6 +1213,12 @@ body {
   left: 50%;
   bottom: calc(env(safe-area-inset-bottom) + 24px);
   transform: translateX(-50%);
+}
+
+/* The bottom bars: layer/block transform, the selected arrow's actions and the canvas-picking hint. */
+.block-transform-bar,
+.arrow-bar,
+.arrow-picker-hint {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1233,12 +1231,15 @@ body {
   white-space: nowrap;
 }
 
-/* The transform bars' contents, from the Figma "Transform layer menu" and "Crop block bar" (nodes 88:1953, 88:1955). */
-.block-transform-bar > span {
+/* The bars' contents, from the Figma "Transform layer menu" and "Crop block bar" (nodes 88:1953, 88:1955). */
+.block-transform-bar > span,
+.arrow-picker-hint > span {
   padding: 0 8px;
 }
 
-.panel.block-transform-bar button {
+.panel.block-transform-bar button,
+.panel.arrow-bar button,
+.panel.arrow-picker-hint button {
   min-height: 34px;
   min-width: 0;
   padding: 8px 12px;
@@ -1248,7 +1249,9 @@ body {
   font: 400 12px/18px var(--page-font);
 }
 
-.panel.block-transform-bar button:active {
+.panel.block-transform-bar button:active,
+.panel.arrow-bar button:active,
+.panel.arrow-picker-hint button:active {
   background: #000;
 }
 
