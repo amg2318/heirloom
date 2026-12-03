@@ -109,10 +109,14 @@ export class ToolRail {
     this.actions.settingsChanged();
   }
 
-  update(state: { tool: Tool; color: RGB; settings: BrushSettings; canUndo: boolean; canRedo: boolean }): void {
+  update(state: { tool: Tool; color: RGB; settings: BrushSettings; brushMenuOpen: boolean; canUndo: boolean; canRedo: boolean }): void {
     // The Brush button stands for every brush and the paint bucket.
     const shown = state.tool === 'fill' ? 'brush' : state.tool;
     for (const [tool, b] of this.toolButtons) b.classList.toggle('active', tool === shown);
+    // Outlined while the Brushes menu is open, like the top bar's panel buttons.
+    const brushButton = this.toolButtons.get('brush')!;
+    brushButton.classList.toggle('open', state.brushMenuOpen);
+    brushButton.setAttribute('aria-expanded', String(state.brushMenuOpen));
     this.swatch.style.background = rgbToHex(state.color);
     this.settings = state.settings;
     this.size.setValue(state.settings.diameter);
