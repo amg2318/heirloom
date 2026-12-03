@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { SLOTS_PER_PAGE, TILE_COUNT, TILE_SIZE } from '../config';
+import { SLOTS_PER_PAGE, TILES_X, TILE_COUNT, TILE_SIZE } from '../config';
 import {
+  packResampleInstances,
+  packResampleUniforms,
   EMPTY_CHECK_BLOCK,
   MERGE_INSTANCE_FLOATS,
   emptyTilesFromReadback,
@@ -28,6 +30,14 @@ describe('packLookup', () => {
     expect(t[1]).toBe(0);
     expect(t[TILE_COUNT + 3]).toBe(1); // slot 0 is stored as 1, distinct from "empty"
     expect(t[TILE_COUNT + 0]).toBe(8);
+  });
+});
+
+describe('resample packing', () => {
+  it('packs the map and canvas size, and one origin per new tile', () => {
+    const m = { a: -1, b: 0, c: 0, d: 1, e: 1024, f: 0 };
+    expect([...packResampleUniforms(m, { width: 1024, height: 512 })]).toEqual([-1, 0, 0, 1, 1024, 0, 1024, 512]);
+    expect([...packResampleInstances([{ key: TILES_X + 2, dst: 0, sources: [] }])]).toEqual([512, 256, 0, 0]);
   });
 });
 

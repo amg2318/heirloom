@@ -117,6 +117,43 @@ void main() {
   o_color = v_modeCanvas.x > 0.5 ? vec4(0.0, 0.0, 0.0, m) : vec4(v_colorOpacity.rgb * m, m);
 }`;
 
+// --- resample (layer Transform, Refit, Flip; see RESAMPLE_WGSL) --------------------
+
+export const RESAMPLE_VS = `${HEADER}${TO_CLIP}
+layout(location = 0) in vec4 a_origin;   // the new tile's origin x, y in the canvas
+flat out vec4 v_origin;
+void main() {
+  v_origin = a_origin;
+  gl_Position = toClip(quadCorner() * ${C.TILE_SIZE}.0, vec2(${C.TILE_SIZE}.0));
+}`;
+
+export const RESAMPLE_FS = `${HEADER}
+uniform vec4 u_m[2]; // new canvas px → old: a, b, c, d · e, f, canvas width, height
+uniform usampler2D u_lookup;
+${FETCH_SLOT}
+flat in vec4 v_origin;
+out vec4 o_color;
+
+vec4 oldTexel(ivec2 q) {
+  if (q.x < 0 || q.y < 0 || float(q.x) >= u_m[1].z || float(q.y) >= u_m[1].w) return vec4(0.0);
+  ivec2 tile = q / ${C.TILE_SIZE};
+  uint slot1 = texelFetch(u_lookup, ivec2(tile.y * ${C.TILES_X} + tile.x, 0), 0).r;
+  if (slot1 == 0u) return vec4(0.0);
+  return fetchSlot(slot1 - 1u, q - tile * ${C.TILE_SIZE});
+}
+
+void main() {
+  vec2 p = v_origin.xy + gl_FragCoord.xy; // new canvas pixel centre
+  if (p.x >= u_m[1].z || p.y >= u_m[1].w) { o_color = vec4(0.0); return; }
+  vec4 m = u_m[0];
+  vec2 s = vec2(m.x * p.x + m.z * p.y + u_m[1].x, m.y * p.x + m.w * p.y + u_m[1].y) - 0.5;
+  ivec2 q = ivec2(floor(s));
+  vec2 f = s - floor(s);
+  vec4 top = mix(oldTexel(q), oldTexel(q + ivec2(1, 0)), f.x);
+  vec4 bottom = mix(oldTexel(q + ivec2(0, 1)), oldTexel(q + ivec2(1, 1)), f.x);
+  o_color = mix(top, bottom, f.y);
+}`;
+
 // --- compositor (layer tiles → level-0 composite tiles) ---------------------------
 
 export const COMPOSITE_VS = `${HEADER}${TO_CLIP}

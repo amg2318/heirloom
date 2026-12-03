@@ -295,6 +295,48 @@ export class ClearLayerCommand implements Command {
   }
 }
 
+/**
+ * Replace all of a layer's tiles at once (Transform, Refit, Flip: the layer
+ * resampled into new tiles). Undo and redo swap the two tile maps; the one
+ * not in the layer is owned by this command.
+ */
+export class ReplaceLayerTilesCommand implements Command {
+  constructor(
+    readonly canvasId: CanvasId,
+    private readonly layerId: LayerId,
+    /** The new tiles until applied, then the old ones. */
+    private readonly stored: Map<TileKey, TileSlot>,
+    readonly label: string,
+  ) {}
+
+  apply(ctx: CommandContext): Change {
+    return this.swap(ctx);
+  }
+
+  revert(ctx: CommandContext): Change {
+    return this.swap(ctx);
+  }
+
+  private swap(ctx: CommandContext): Change {
+    const tiles = ctx.canvas(this.canvasId).layer(this.layerId).tiles;
+    const previous = new Map(tiles);
+    tiles.clear();
+    for (const [k, s] of this.stored) tiles.set(k, s);
+    this.stored.clear();
+    for (const [k, s] of previous) this.stored.set(k, s);
+    const keys = new Set([...tiles.keys(), ...previous.keys()]);
+    return { canvasId: this.canvasId, tiles: [...keys], layers: [this.layerId], structure: false };
+  }
+
+  dispose(ctx: CommandContext): void {
+    releaseAllTiles(ctx.canvas(this.canvasId).store, this.stored);
+  }
+
+  forgetEmptySlot(ctx: CommandContext, slot: TileSlot): void {
+    forgetSlotInMap(ctx.canvas(this.canvasId).store, this.stored, slot);
+  }
+}
+
 // --- canvas ------------------------------------------------------------------
 
 /** Show or hide the paper (background). */

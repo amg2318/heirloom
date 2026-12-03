@@ -3,12 +3,19 @@ import dragIcon from '../assets/icons/drawing/drag.png';
 import type { BlendMode } from '../document/blend';
 import type { Editor } from '../document/editor';
 import { createEffect, type EffectKind } from '../document/effects';
+import type { Affine } from '../document/inheritedBlock';
+import { flipAffine } from '../document/layerTransform';
 import type { LayerId, RasterLayer } from '../document/paintDocument';
 import { hexToRgb, rgbToHex } from './color';
 import { BlockSection, type BlockSectionActions } from './blockSection';
 import { showFill, visibilityCheckbox } from './formRows';
 import { icon } from './iconButton';
 import type { Thumbnails } from './thumbnails';
+
+export interface LayerActions {
+  /** Move a layer's pixels by `m` (canvas px → canvas px) as one undo step. */
+  placeLayer(id: LayerId, m: Affine, label: string): void;
+}
 
 const BLEND_MODES: { mode: BlendMode; label: string }[] = [
   { mode: 'normal', label: 'Normal' },
@@ -59,6 +66,7 @@ export class LayersPanel {
     private readonly activeEditor: () => Editor | null,
     private readonly thumbnails: Thumbnails,
     blockActions: BlockSectionActions,
+    private readonly layerActions: LayerActions,
   ) {
     this.block = new BlockSection(thumbnails, blockActions);
     this.element = document.createElement('aside');
@@ -225,14 +233,18 @@ export class LayersPanel {
       button('Delete', () => editor.deleteLayer(layer.id), 'Delete layer'),
     );
 
-    // Placement changes the layer's pixels (a destructive transform); wired up in later steps.
+    // Placement changes the layer's pixels (a destructive transform: see document/layerTransform).
+    const flip = (axis: 'x' | 'y'): void =>
+      this.layerActions.placeLayer(layer.id, flipAffine(axis, editor.doc), axis === 'x' ? 'Flip layer horizontally' : 'Flip layer vertically');
+    const transform = button('Transform', () => {}, 'Move, scale and rotate the layer on the canvas');
+    const refit = button('Refit', () => {}, 'Fit the layer’s content inside the canvas');
+    transform.disabled = refit.disabled = true; // built in the next steps
     const placement = buttonGrid(
-      button('Transform', () => {}, 'Move, scale and rotate the layer on the canvas'),
-      button('Refit', () => {}, 'Fit the layer’s content inside the canvas'),
-      button('Flip X', () => {}, 'Flip the layer horizontally'),
-      button('Flip Y', () => {}, 'Flip the layer vertically'),
+      transform,
+      refit,
+      button('Flip X', () => flip('x'), 'Flip the layer horizontally'),
+      button('Flip Y', () => flip('y'), 'Flip the layer vertically'),
     );
-    for (const b of placement.querySelectorAll('button')) b.disabled = true;
 
     // One effect per layer, applied when compositing (the pixels are unchanged).
     const effect = document.createElement('select');

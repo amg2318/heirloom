@@ -12,6 +12,7 @@ import {
   TILE_SIZE,
 } from '../../config';
 import type { StrokeMode } from '../../document/editor';
+import type { LayerResample } from '../../document/layerTransform';
 import type { CanvasId } from '../../document/paintDocument';
 import type { Rect } from '../../workspace/coords';
 import type { TileStore } from '../../document/tileStore';
@@ -25,6 +26,8 @@ import {
   groupByDstPage,
   packCompositeUniforms,
   packMergeInstance,
+  packResampleInstances,
+  packResampleUniforms,
   packThumbnailInstances,
 } from '../compositePacking';
 import { BLOCK_LOOKUP_WIDTH, BLOCK_PAGES, STAGING_SIZE, stagingOrigin } from '../blockPacking';
@@ -62,6 +65,7 @@ import {
   EMPTY_CHECK_WGSL,
   MASK_SIZE,
   MERGE_WGSL,
+  RESAMPLE_WGSL,
   SOLID_WGSL,
   THUMBNAIL_WGSL,
 } from './shaders';
@@ -151,6 +155,8 @@ export class WebGPURenderer implements Renderer {
   private readonly predictionMask: GPUTexture;
   private readonly zeroTile: GPUTexture;
   private readonly scratchTile: GPUTexture;
+  /** A resampled layer tile is drawn here, then copied into its slot. */
+  private readonly resampleTarget: GPUTexture;
   /** Composites of canvases with a block go here first (they read composite pages), then are copied. */
   private readonly stagingTarget: GPUTexture;
   private readonly emptyTarget: GPUTexture;
@@ -166,6 +172,7 @@ export class WebGPURenderer implements Renderer {
   private readonly solidPipeline: GPURenderPipeline;
   private readonly emptyPipeline: GPURenderPipeline;
   private readonly thumbPipeline: GPURenderPipeline;
+  private readonly resamplePipeline: GPURenderPipeline;
 
   private readonly linearSampler: GPUSampler;
   private readonly dabBindGroup: GPUBindGroup;
@@ -253,6 +260,9 @@ export class WebGPURenderer implements Renderer {
     this.scratchTile = device.createTexture({
       label: 'scratch tile', size: [TILE_SIZE, TILE_SIZE], format: TILE_FORMAT, usage: T.COPY_SRC | T.COPY_DST,
     });
+    this.resampleTarget = device.createTexture({
+      label: 'resample target', size: [TILE_SIZE, TILE_SIZE], format: TILE_FORMAT, usage: T.RENDER_ATTACHMENT | T.COPY_SRC,
+    });
     this.stagingTarget = device.createTexture({
       label: 'block staging', size: [STAGING_SIZE, STAGING_SIZE], format: TILE_FORMAT, usage: T.RENDER_ATTACHMENT | T.COPY_SRC,
     });
@@ -317,6 +327,7 @@ export class WebGPURenderer implements Renderer {
       primitive: { topology: 'triangle-strip' },
     });
     this.thumbPipeline = pipeline('thumbnail', THUMBNAIL_WGSL, TILE_FORMAT, replace, 1);
+    this.resamplePipeline = pipeline('resample', RESAMPLE_WGSL, TILE_FORMAT, replace, 1);
 
     const uniform = (size: number, data?: Float32Array): GPUBuffer => {
       const buffer = device.createBuffer({ size, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
@@ -423,6 +434,10 @@ export class WebGPURenderer implements Renderer {
 
   mergeStroke(canvasId: CanvasId, jobs: readonly MergeJob[], style: StrokeStyle): void {
     this.core.merge(canvasId, jobs, style);
+  }
+
+  resampleLayer(canvasId: CanvasId, resample: LayerResample): void {
+    this.core.resample(canvasId, resample);
   }
 
   retile(canvasId: CanvasId, jobs: readonly RetileJob[]): void {
@@ -606,6 +621,8 @@ export class WebGPURenderer implements Renderer {
       } else if (op.kind === 'copies') {
         for (const slot of op.zero) this.copyTile(encoder, null, 0, 0, slot, 0, 0, TILE_SIZE, TILE_SIZE);
         for (const c of op.copies) this.copyTile(encoder, c.src, c.sx, c.sy, c.dst, c.dx, c.dy, c.width, c.height);
+      } else if (op.kind === 'resample') {
+        afterSubmit.push(this.encodeResample(encoder, op));
       } else if (op.kind === 'evict') {
         // Read the tile back before anything later in this encoder reuses the slot.
         const buffer = this.device.createBuffer({ size: TILE_BYTES, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
@@ -641,6 +658,52 @@ export class WebGPURenderer implements Renderer {
       this.dabPass(encoder, this.predictionMask, dabBuffer, dabOffset, prediction.length);
     }
     return afterSubmit;
+  }
+
+  /**
+   * Resample a layer (see RESAMPLE_WGSL): each new tile is drawn into the
+   * resample target, then copied into its slot. Returns the clean-up to run
+   * after submit.
+   */
+  private encodeResample(encoder: GPUCommandEncoder, op: Extract<FrameOp, { kind: 'resample' }>): () => Promise<void> {
+    const device = this.device;
+    const uniforms = device.createBuffer({ label: 'resample uniforms', size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    device.queue.writeBuffer(uniforms, 0, packResampleUniforms(op.toSource, op.canvas));
+    const lookup = device.createTexture({
+      label: 'resample lookup', size: [TILE_COUNT, 1], format: 'r32uint', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+    });
+    device.queue.writeTexture({ texture: lookup }, op.lookup!, { bytesPerRow: TILE_COUNT * 4 }, [TILE_COUNT, 1]);
+    const instances = device.createBuffer({ label: 'resample instances', size: op.jobs.length * 16, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+    device.queue.writeBuffer(instances, 0, packResampleInstances(op.jobs));
+    const bindGroup = device.createBindGroup({
+      layout: this.resamplePipeline.getBindGroupLayout(0),
+      entries: [
+        { binding: 0, resource: { buffer: uniforms } },
+        { binding: 1, resource: lookup.createView() },
+        ...this.pageEntries(this.layerPages, MAX_ATLAS_PAGES, 2),
+      ],
+    });
+    op.jobs.forEach((job, i) => {
+      const pass = encoder.beginRenderPass({
+        colorAttachments: [{ view: this.resampleTarget.createView(), loadOp: 'clear', clearValue: [0, 0, 0, 0], storeOp: 'store' }],
+      });
+      pass.setPipeline(this.resamplePipeline);
+      pass.setBindGroup(0, bindGroup);
+      pass.setVertexBuffer(0, instances);
+      pass.draw(4, 1, 0, i);
+      pass.end();
+      const d = slotLocation(job.dst);
+      encoder.copyTextureToTexture(
+        { texture: this.resampleTarget },
+        { texture: this.layerPages.textures[d.page]!, origin: { x: d.x, y: d.y } },
+        [TILE_SIZE, TILE_SIZE],
+      );
+    });
+    return async () => {
+      uniforms.destroy();
+      lookup.destroy();
+      instances.destroy();
+    };
   }
 
   /**

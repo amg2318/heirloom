@@ -9,6 +9,7 @@ import {
   TILE_COUNT,
   TILE_SIZE,
 } from '../../config';
+import type { LayerResample } from '../../document/layerTransform';
 import type { CanvasId } from '../../document/paintDocument';
 import type { Rect } from '../../workspace/coords';
 import type { TileStore } from '../../document/tileStore';
@@ -22,6 +23,8 @@ import {
   emptyTilesFromReadback,
   groupByDstPage,
   packMergeInstance,
+  packResampleInstances,
+  packResampleUniforms,
   packThumbnailInstances,
 } from '../compositePacking';
 import { BLOCK_LOOKUP_WIDTH, STAGING_SIZE, stagingOrigin } from '../blockPacking';
@@ -87,6 +90,9 @@ export class WebGL2Renderer implements Renderer {
   private readonly strokeMask: Target;
   private readonly predictionMask: Target;
   private readonly scratchTile: Target;
+  /** A resampled layer tile is drawn here, then copied into its slot; `resampleLookup` finds the old tiles. */
+  private readonly resampleTarget: Target;
+  private readonly resampleLookup: WebGLTexture;
   /** Composites of canvases with a block go here first (they read composite pages), then are copied. */
   private readonly stagingTarget: Target;
   private readonly emptyTarget: Target;
@@ -100,6 +106,7 @@ export class WebGL2Renderer implements Renderer {
   private readonly solidProgram: Program;
   private readonly emptyProgram: Program;
   private readonly thumbProgram: Program;
+  private readonly resampleProgram: Program;
 
   private readonly instanceBuffer: WebGLBuffer;
   private readonly vao: WebGLVertexArrayObject;
@@ -137,6 +144,8 @@ export class WebGL2Renderer implements Renderer {
     this.strokeMask = this.createTarget(S.MASK_SIZE, S.MASK_SIZE, gl.R8);
     this.predictionMask = this.createTarget(S.MASK_SIZE, S.MASK_SIZE, gl.R8);
     this.scratchTile = this.createTarget(TILE_SIZE, TILE_SIZE, gl.RGBA8);
+    this.resampleTarget = this.createTarget(TILE_SIZE, TILE_SIZE, gl.RGBA8);
+    this.resampleLookup = this.createTexture(TILE_COUNT, 1, gl.R32UI, false);
     this.stagingTarget = this.createTarget(STAGING_SIZE, STAGING_SIZE, gl.RGBA8);
     this.emptyTarget = this.createTarget(EMPTY_TARGET_WIDTH, EMPTY_CHECK_BLOCK, gl.RGBA8);
     this.thumbTarget = this.createTarget(THUMBNAIL_SIZE, THUMBNAIL_SIZE, gl.RGBA8);
@@ -149,6 +158,7 @@ export class WebGL2Renderer implements Renderer {
     this.solidProgram = this.createProgram(S.SOLID_VS, S.SOLID_FS);
     this.emptyProgram = this.createProgram(S.EMPTY_CHECK_VS, S.EMPTY_CHECK_FS);
     this.thumbProgram = this.createProgram(S.THUMBNAIL_VS, S.THUMBNAIL_FS);
+    this.resampleProgram = this.createProgram(S.RESAMPLE_VS, S.RESAMPLE_FS);
 
     // Quad corners come from gl_VertexID; all per-instance data goes through one buffer.
     this.vao = gl.createVertexArray()!;
@@ -214,6 +224,10 @@ export class WebGL2Renderer implements Renderer {
 
   mergeStroke(canvasId: CanvasId, jobs: readonly MergeJob[], style: StrokeStyle): void {
     this.core.merge(canvasId, jobs, style);
+  }
+
+  resampleLayer(canvasId: CanvasId, resample: LayerResample): void {
+    this.core.resample(canvasId, resample);
   }
 
   retile(canvasId: CanvasId, jobs: readonly RetileJob[]): void {
@@ -313,7 +327,8 @@ export class WebGL2Renderer implements Renderer {
       else if (op.kind === 'copies') {
         for (const slot of op.zero) this.clearSlot(slot);
         for (const c of op.copies) this.copyRegion(c.src, c.sx, c.sy, c.dst, c.dx, c.dy, c.width, c.height);
-      } else if (op.kind === 'evict') this.readSlotsAsync(this.layerPages, [op.slot], ([rgba]) => op.done(rgba!));
+      } else if (op.kind === 'resample') this.resample(op);
+      else if (op.kind === 'evict') this.readSlotsAsync(this.layerPages, [op.slot], ([rgba]) => op.done(rgba!));
       else this.writeSlot(op.slot, op.rgba);
     }
     if (prediction) {
@@ -362,6 +377,30 @@ export class WebGL2Renderer implements Renderer {
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, pageJobs.length);
     }
     gl.disable(gl.BLEND);
+  }
+
+  /**
+   * Resample a layer (see RESAMPLE_WGSL): each new tile is drawn into the
+   * resample target (a layer page can't be read while drawn to), then
+   * copied into its slot.
+   */
+  private resample(op: Extract<FrameOp, { kind: 'resample' }>): void {
+    const gl = this.gl;
+    const p = this.resampleProgram;
+    gl.bindTexture(gl.TEXTURE_2D, this.resampleLookup);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, TILE_COUNT, 1, gl.RED_INTEGER, gl.UNSIGNED_INT, op.lookup!);
+    gl.useProgram(p.program);
+    gl.uniform4fv(p.uniform('u_m'), packResampleUniforms(op.toSource, op.canvas));
+    this.bindTexture(0, this.resampleLookup, p, 'u_lookup');
+    this.bindPages(1, p, S.PAGE_UNIFORMS, this.layerPages);
+    const instances = packResampleInstances(op.jobs);
+    op.jobs.forEach((job, i) => {
+      this.bindTarget(this.resampleTarget, TILE_SIZE, TILE_SIZE);
+      this.setInstances(instances.subarray(i * 4, i * 4 + 4), 4, [4]);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 1);
+      const d = slotLocation(job.dst);
+      this.blit(this.resampleTarget.framebuffer, 0, 0, this.layerPages[d.page]!.framebuffer, d.x, d.y, TILE_SIZE, TILE_SIZE);
+    });
   }
 
   /** Read whole tile slots of a pool's pages back without stalling (see AsyncReads). */

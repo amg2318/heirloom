@@ -7,6 +7,7 @@ import {
   DuplicateLayerCommand,
   MoveLayerCommand,
   RenameLayerCommand,
+  ReplaceLayerTilesCommand,
   SetLayerPropsCommand,
   SetPaperCommand,
   SetPaperVisibleCommand,
@@ -16,6 +17,8 @@ import {
 import type { History } from '../history/history';
 import type { Workspace } from '../workspace/workspace';
 import type { RGB } from './blend';
+import { invertAffine, type Affine } from './inheritedBlock';
+import { planResample, type LayerResample } from './layerTransform';
 import type { LayerId, LayerProps, PaintDocument } from './paintDocument';
 import type { TileKey, TileSlot } from './tiles';
 import type { TileStore } from './tileStore';
@@ -215,6 +218,33 @@ export class Editor {
       (before as Record<string, unknown>)[k] = layer[k];
     }
     this.execute(new SetLayerPropsCommand(this.doc.id, id, before, props, mergeKey));
+  }
+
+  /**
+   * Move a layer's pixels by `m` (canvas px → canvas px), destructively: the
+   * layer gets new, resampled tiles as one undo step. Returns the GPU work
+   * that produces them (none for an empty layer), or null if the tile pool
+   * is full even after dropping all undo history.
+   */
+  transformLayer(id: LayerId, m: Affine, label: string): LayerResample | null {
+    const layer = this.doc.layer(id);
+    const canvas = { width: this.doc.width, height: this.doc.height };
+    const plan = planResample(layer.tiles.keys(), m, canvas);
+    const resample: LayerResample = { toSource: invertAffine(m), canvas, jobs: [] };
+    if (layer.tiles.size === 0) return resample;
+    while (this.store.freeSlots < plan.length && this.history.dropOldest()) {
+      // Make room by forgetting the oldest undo steps.
+    }
+    if (this.store.freeSlots < plan.length) return null;
+
+    const tiles = new Map<TileKey, TileSlot>();
+    for (const { key, sources } of plan) {
+      const dst = this.store.allocate()!; // the allocation's reference goes to the layer
+      tiles.set(key, dst);
+      resample.jobs.push({ key, dst, sources: sources.map((k) => ({ key: k, src: layer.tiles.get(k)! })) });
+    }
+    this.execute(new ReplaceLayerTilesCommand(this.doc.id, id, tiles, label));
+    return resample;
   }
 
   clearLayer(id: LayerId): void {

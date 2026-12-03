@@ -11,7 +11,8 @@ import type { Editor } from './document/editor';
 import type { Anchor } from './document/retile';
 import { hitTest, union, visibleWorkspaceRect } from './workspace/coords';
 import { Workspace } from './workspace/workspace';
-import type { PaintDocument } from './document/paintDocument';
+import type { Affine } from './document/inheritedBlock';
+import type { LayerId, PaintDocument } from './document/paintDocument';
 import { ProjectSession } from './persistence/projectSession';
 import { renderWorkspaceThumbnail } from './persistence/workspaceThumbnail';
 import { createStorageWorker, workerClient } from './storage/client';
@@ -260,6 +261,15 @@ async function main(): Promise<void> {
     const all = union(workspace.canvases.map((c) => c.placement));
     const at = all ? { x: all.x + all.width + 300, y: all.y } : { x: 0, y: 0 };
     zoomToCanvas(workspace.createCanvas(size, at).id);
+  }
+
+  /** Move the active canvas's layer by `m` (destructive: the layer is resampled into new tiles). */
+  function placeLayer(layerId: LayerId, m: Affine, label: string): void {
+    const editor = active();
+    if (!editor) return;
+    const resample = editor.transformLayer(layerId, m, label);
+    if (resample === null) showBanner('Not enough tile memory to transform this layer.');
+    else renderer.resampleLayer(editor.doc.id, resample);
   }
 
   function resizeCanvas(id: string, size: { width: number; height: number }, anchor: Anchor): void {
@@ -566,7 +576,7 @@ async function main(): Promise<void> {
     },
     editBlock: (id, tool) => blockTransform.toggle(id, tool),
     blockTool: (id) => (blockTransform.canvasId === id ? blockTransform.tool : null),
-  });
+  }, { placeLayer });
   thumbnails.onUpdated = () => layersPanel.update(); // the block row's thumbnail is built from layer thumbnails
   const canvasPanel = new CanvasPanel(() => workspace.canvases, () => workspace.activeCanvasId, {
     create: createCanvas,

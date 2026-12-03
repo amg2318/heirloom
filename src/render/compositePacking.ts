@@ -1,6 +1,8 @@
 import { ATLAS_PAGE_SIZE, MAX_LAYERS, PAGE_SIDE_TILES, TILES_X, TILE_COUNT, TILE_SIZE, THUMBNAIL_SIZE } from '../config';
 import { BLEND_MODE_IDS } from '../document/blend';
 import { effectUniforms } from '../document/effects';
+import type { Affine } from '../document/inheritedBlock';
+import type { ResampleJob } from '../document/layerTransform';
 import { BLOCK_LOOKUP_WIDTH, BLOCK_PAGES, BLOCK_VEC4S, STAGING_SIZE } from './blockPacking';
 import { slotLocation, tileCoords, type TileKey, type TileSlot } from '../document/tiles';
 import type { CanvasRenderState, MergeJob, Rgba, StrokeStyle } from './renderer';
@@ -146,6 +148,26 @@ export function emptyTilesFromReadback(pixels: Uint8Array, rowWidthPx: number, c
 }
 
 /** Shader constants shared by WGSL and GLSL sources. */
+/**
+ * Resample uniforms (layer Transform, Refit, Flip), two vec4s:
+ *   [0] new canvas px → old canvas px: a, b, c, d
+ *   [1] e, f, canvas width, height
+ */
+export function packResampleUniforms(toSource: Affine, canvas: Size): Float32Array {
+  const m = toSource;
+  return new Float32Array([m.a, m.b, m.c, m.d, m.e, m.f, canvas.width, canvas.height]);
+}
+
+/** Resample instances, one vec4 per new tile: its origin x, y in the canvas, 0, 0. */
+export function packResampleInstances(jobs: readonly ResampleJob[]): Float32Array {
+  const data = new Float32Array(jobs.length * 4);
+  jobs.forEach((job, i) => {
+    const { tx, ty } = tileCoords(job.key);
+    data.set([tx * TILE_SIZE, ty * TILE_SIZE, 0, 0], i * 4);
+  });
+  return data;
+}
+
 export const SHADER_CONSTANTS = {
   TILE_SIZE,
   TILES_X,

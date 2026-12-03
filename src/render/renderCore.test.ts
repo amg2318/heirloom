@@ -128,6 +128,31 @@ describe('RenderCore with tile residency', () => {
     expect(merge.jobs[0]!.dst).toBe(evict.slot);
   });
 
+  it('resamples a layer in chunks that fit on the GPU, with a lookup of the old tiles', () => {
+    const core = small(8); // chunks read and write at most 2 tiles
+    core.setCanvases([canvas('a', 0)]);
+    core.merge('a', [{ key: 0, src: null, dst: 100 }, { key: 1, src: null, dst: 101 }], style);
+    core.buildFrame(view, px);
+    const toSource = { a: -1, b: 0, c: 0, d: 1, e: 512, f: 0 };
+    core.resample('a', {
+      toSource,
+      canvas: { width: 512, height: 512 },
+      jobs: [
+        { key: 1, dst: 200, sources: [{ key: 0, src: 100 }] },
+        { key: 0, dst: 201, sources: [{ key: 1, src: 101 }] },
+      ],
+    });
+    const ops = core.buildFrame(view, px).ops.filter((o) => o.kind === 'resample') as unknown as {
+      jobs: { key: number; dst: number; sources: { key: number; src: number }[] }[];
+      lookup: Uint32Array;
+    }[];
+    expect(ops.map((o) => o.jobs.map((j) => j.key))).toEqual([[1], [0]]);
+    // Slot level: the lookup maps each old tile's key to its GPU slot + 1.
+    const first = ops[0]!;
+    expect(first.lookup[0]).toBe(first.jobs[0]!.sources[0]!.src + 1);
+    expect(first.lookup[1]).toBe(0);
+  });
+
   /** Tiles 100 and 101 written, then 103, which evicts 100 (read back as 9s). */
   async function withEvictedTile() {
     const core = small(2);
