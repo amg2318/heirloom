@@ -1914,3 +1914,67 @@ body {
 .color-picker.menu {
   gap: 10px;
 }
+
+/* --- Rename dialog: Figma "renaming dialog", node 88:2239 ----------------------- */
+
+.rename-dialog {
+  width: 291px;
+  max-width: calc(100vw - 20px);
+  box-sizing: border-box;
+  margin: auto;
+  padding: 15px 27px 19px 20px; /* + the 1 px border = the design's 16 / 28 / 20 / 21 px */
+  border: 1px solid #555556;
+  border-radius: 4px;
+  background: var(--bar-bg);
+  box-shadow: 0 4px 4px rgba(0, 0, 0, 0.25);
+  color: #c0c0c0;
+  font: 400 12px/18px var(--page-font);
+}
+
+.rename-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.5);
+}
+
+.rename-dialog h2 {
+  margin: 0 0 16px;
+  font: 400 20px/30px var(--page-font);
+}
+
+.rename-field {
+  display: grid;
+  gap: 8px;
+  color: #fff;
+}
+
+.rename-field input {
+  height: 31px;
+  box-sizing: border-box;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 4px;
+  background: #3a3a3c;
+  color: #fff;
+  font: 400 12px/18px var(--page-font);
+}
+
+.rename-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 16px;
+}
+
+.rename-buttons button {
+  min-height: 34px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--bar-button-bg);
+  color: #c0c0c0;
+  font: 400 12px/18px var(--page-font);
+  cursor: pointer;
+}
+
+.rename-buttons button:active {
+  background: #000;
+}

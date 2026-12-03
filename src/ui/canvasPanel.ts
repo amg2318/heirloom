@@ -4,6 +4,7 @@ import type { Anchor } from '../document/retile';
 import type { PaintDocument } from '../document/paintDocument';
 import { CANVAS_PRESETS } from '../workspace/presets';
 import { icon } from './iconButton';
+import { askForName } from './renameDialog';
 
 type Size = { width: number; height: number };
 
@@ -156,8 +157,9 @@ export class CanvasPanel {
   private rename(): void {
     const canvas = this.canvases().find((c) => c.id === this.selectedId);
     if (!canvas) return;
-    const name = prompt('Canvas name', canvas.name);
-    if (name !== null) this.actions.rename(canvas.id, name);
+    void askForName({ title: 'Rename canvas', label: 'Canvas name', name: canvas.name }).then((name) => {
+      if (name !== null) this.actions.rename(canvas.id, name);
+    });
   }
 
   /** A 3 × 3 grid of buttons choosing where the canvas stays put when resized. */

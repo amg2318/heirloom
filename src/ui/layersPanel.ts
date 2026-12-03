@@ -10,6 +10,7 @@ import { hexToRgb, rgbToHex } from './color';
 import { BlockSection, type BlockSectionActions } from './blockSection';
 import { showFill, visibilityCheckbox } from './formRows';
 import { icon } from './iconButton';
+import { askForName } from './renameDialog';
 import type { Thumbnails } from './thumbnails';
 
 export interface LayerActions {
@@ -307,8 +308,9 @@ export class LayersPanel {
   private rename(id: LayerId): void {
     const editor = this.editor;
     if (!editor) return;
-    const name = prompt('Layer name', editor.doc.layer(id).name);
-    if (name !== null) editor.renameLayer(id, name);
+    void askForName({ title: 'Rename layer', label: 'Layer name', name: editor.doc.layer(id).name }).then((name) => {
+      if (name !== null && editor.doc.hasLayer(id)) editor.renameLayer(id, name);
+    });
   }
 
   /** Drag a row by its handle; dropping moves the layer to the row it was dropped on. */
