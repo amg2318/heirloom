@@ -317,19 +317,13 @@ async function main(): Promise<void> {
 
   let liveStroke: ActiveStroke | null = null;
   function updateCompositeState(): void {
-    const preview = versionPreview.canvases;
-    if (preview) {
-      // A past version is shown instead (the workspace's canvases are composited again afterwards).
-      renderer.setCanvases(preview.map((doc) => buildCanvasState(doc, null)));
-      requestFrame();
-      return;
-    }
     const hidden = layerTransform.hiddenLayer;
-    renderer.setCanvases(
-      workspace.canvases.map((doc) =>
-        buildCanvasState(doc, liveStroke?.canvasId === doc.id ? liveStroke : null, hidden?.canvasId === doc.id ? hidden.layerId : null),
-      ),
+    const live = workspace.canvases.map((doc) =>
+      buildCanvasState(doc, liveStroke?.canvasId === doc.id ? liveStroke : null, hidden?.canvasId === doc.id ? hidden.layerId : null),
     );
+    const preview = versionPreview.canvases;
+    // A past version is drawn instead of the workspace, whose canvases stay built (hidden) to come back at once.
+    renderer.setCanvases(preview ? [...live.map((c) => ({ ...c, hidden: true })), ...preview.map((doc) => buildCanvasState(doc, null))] : live);
     requestFrame();
   }
   const versionPreview = new VersionPreviewMode({
@@ -343,7 +337,7 @@ async function main(): Promise<void> {
         arrowControls.reset();
         picker.close();
       }
-      lastUsedBar.show(versionPreview.canvases ? (versionPreview.version?.lastBrush ?? null) : null);
+      lastUsedBar.show(versionPreview.shown?.lastBrush ?? null);
       updateCompositeState();
       refreshUi();
     },

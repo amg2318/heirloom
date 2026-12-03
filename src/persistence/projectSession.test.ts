@@ -107,7 +107,7 @@ describe('ProjectSession versions', () => {
     const tilesBefore = store.usedSlots;
 
     const preview = (await session.loadVersionPreview(first))!;
-    expect(preview.canvases.map((c) => c.id)).toEqual(live.map((id) => PREVIEW_PREFIX + id));
+    expect(preview.canvases.map((c) => c.id)).toEqual(live.map((id) => `${PREVIEW_PREFIX}${first.id}:${id}`));
     const previewTile = preview.canvases[0]!.layers[0]!.tiles.get(tileKey(0, 0))!;
     expect(previewTile).not.toBe(liveTile); // the version's 5, not the working copy's 9
     const refsWhilePreviewing = store.refCount(previewTile);

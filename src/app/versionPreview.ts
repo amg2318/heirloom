@@ -17,7 +17,9 @@ export interface VersionPreviewHost {
  * Looking at a past version on the canvas (chosen in the History panel)
  * without changing the workspace. While it is shown the app draws its
  * canvases instead of the workspace's, and painting is off. Choosing
- * another version while one is loading drops the slower load.
+ * another version keeps the one on screen until the new one is loaded (no
+ * flash of the workspace in between); a load overtaken by a newer choice is
+ * dropped.
  */
 export class VersionPreviewMode {
   /** The version chosen (it may still be loading). */
@@ -37,6 +39,11 @@ export class VersionPreviewMode {
     return this.chosen;
   }
 
+  /** The version on screen (the previous choice while a new one loads). */
+  get shown(): VersionEntry | null {
+    return this.loaded?.version ?? null;
+  }
+
   /** The version's canvases once loaded (null: none, or still loading). */
   get canvases(): readonly PaintDocument[] | null {
     return this.loaded?.canvases ?? null;
@@ -49,11 +56,12 @@ export class VersionPreviewMode {
       return;
     }
     const request = ++this.request;
-    this.loaded?.release();
-    this.loaded = null;
     this.chosen = version;
-    this.host.changed();
-    if (!version) return;
+    if (!version) {
+      this.replace(null);
+      return;
+    }
+    this.host.changed(); // painting is off from now on, though the previous view stays until the load is done
     let preview: VersionPreview | null;
     try {
       preview = await this.host.load(version);
@@ -69,14 +77,21 @@ export class VersionPreviewMode {
       this.fail(null);
       return;
     }
-    this.loaded = preview;
     for (const { canvasId, tiles } of preview.previews) if (tiles) this.host.seed(canvasId, tiles);
+    this.replace(preview);
+  }
+
+  /** Show `next` instead of the version on screen, then let go of that one. */
+  private replace(next: VersionPreview | null): void {
+    const previous = this.loaded;
+    this.loaded = next;
     this.host.changed();
+    previous?.release();
   }
 
   private fail(error: unknown): void {
     this.chosen = null;
-    this.host.changed();
+    this.replace(null);
     this.host.failed(error);
   }
 }

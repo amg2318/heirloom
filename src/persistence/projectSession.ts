@@ -75,7 +75,7 @@ const LOCK_WAIT_MS = 2000;
 /** A version's canvases, loaded beside the workspace to be looked at (see `loadVersionPreview`). */
 export interface VersionPreview {
   version: VersionEntry;
-  /** Back to front; ids start with PREVIEW_PREFIX. */
+  /** Back to front; ids are PREVIEW_PREFIX + version id + ":" + canvas id. */
   canvases: PaintDocument[];
   /** Each canvas's saved previews, to seed into the renderer so it shows at once (null: none saved). */
   previews: { canvasId: string; tiles: PreviewTile[] | null }[];
@@ -83,15 +83,20 @@ export interface VersionPreview {
   release(): void;
 }
 
-/** Canvas ids of a version being previewed start with this, so they never clash with the workspace's. */
+/**
+ * Canvas ids of a version being previewed start with this, so they never
+ * clash with the workspace's. The version's id follows, so two versions'
+ * canvases are different canvases to the renderer too (it never shows one
+ * version's composite for another's).
+ */
 export const PREVIEW_PREFIX = 'preview:';
 
-/** A record with its canvas id, and the canvas its block links to, moved into the preview ids. */
-function previewRecord(record: CanvasRecord): CanvasRecord {
+/** A record with its canvas id, and the canvas its block links to, moved into the version's preview ids. */
+function previewRecord(record: CanvasRecord, version: VersionEntry): CanvasRecord {
+  const id = (canvasId: string): string => `${PREVIEW_PREFIX}${version.id}:${canvasId}`;
   const block = record.inherited;
-  const inherited =
-    block?.source.kind === 'linked' ? { ...block, source: { ...block.source, canvasId: PREVIEW_PREFIX + block.source.canvasId } } : block;
-  return { ...record, id: PREVIEW_PREFIX + record.id, inherited };
+  const inherited = block?.source.kind === 'linked' ? { ...block, source: { ...block.source, canvasId: id(block.source.canvasId) } } : block;
+  return { ...record, id: id(record.id), inherited };
 }
 
 export class ProjectSession {
@@ -310,7 +315,7 @@ export class ProjectSession {
       docs.length = 0;
     };
     for (const record of copy.records) {
-      const doc = canvasFromRecord(previewRecord(record), workspace.store, this.hashes, (tileId) => fresh.push(tileId));
+      const doc = canvasFromRecord(previewRecord(record, version), workspace.store, this.hashes, (tileId) => fresh.push(tileId));
       if (!doc) {
         release();
         return null;
