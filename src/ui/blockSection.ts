@@ -4,7 +4,7 @@ import type { BlockBlendMode, Effect, InheritedBlock } from '../document/inherit
 import type { CanvasId, PaintDocument } from '../document/paintDocument';
 import type { Workspace } from '../workspace/workspace';
 import type { BlockTool } from './blockTransformMode';
-import { visibilityCheckbox } from './formRows';
+import { showFill, visibilityCheckbox } from './formRows';
 import type { Thumbnails } from './thumbnails';
 
 const BLOCK_BLEND_MODES: BlockBlendMode[] = ['normal', 'multiply', 'screen', 'overlay'];
@@ -134,7 +134,11 @@ export class BlockSection {
 
     // Opacity and blend (one slider drag = one undo step)
     const opacity = this.input('opacity', 'range', { min: '0', max: '1', step: '0.01' });
-    opacity.addEventListener('input', () => this.set({ opacity: Number(opacity.value) }, `block-opacity-${id}-${this.opacityDrag}`));
+    opacity.className = 'fill-slider';
+    opacity.addEventListener('input', () => {
+      showFill(opacity);
+      this.set({ opacity: Number(opacity.value) }, `block-opacity-${id}-${this.opacityDrag}`);
+    });
     opacity.addEventListener('change', () => this.opacityDrag++);
     const opacityOut = document.createElement('output');
     opacityOut.dataset.field = 'opacityText';
@@ -276,6 +280,8 @@ export class BlockSection {
     }
     const out = this.element.querySelector<HTMLOutputElement>('output[data-field="opacityText"]');
     if (out) out.textContent = `${Math.round(block.opacity * 100)}%`;
+    const opacity = this.fields.get('opacity');
+    if (opacity instanceof HTMLInputElement) showFill(opacity);
   }
 
   /**
