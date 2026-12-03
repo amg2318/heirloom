@@ -124,6 +124,12 @@ export class ArrowControls {
 
   // --- queries used by the app -----------------------------------------------
 
+  /** Drop any half-made connection and the arrow selection (another project was opened). */
+  reset(): void {
+    this.finish();
+    this.select(null);
+  }
+
   /** Arrows, plus (while choosing) dimmed and outlined canvases and a rubber-band arrow. */
   overlay(selectedCanvas: CanvasId | null, canvasPxPerDevicePx: number): OverlayShape[] {
     if (!this.shown) return [];
@@ -140,6 +146,10 @@ export class ArrowControls {
     }
 
     const c = this.active.connection;
+    if (!connectionCanvasesExist(this.ws, c)) {
+      this.finish(); // its canvas is gone (deleted, or another project was loaded)
+      return shapes;
+    }
     const hovered = this.pointer ? hitTest(this.ws.canvases, this.pointer) : null;
     for (const doc of this.ws.canvases) {
       if (isFixedEnd(c, doc.id)) continue;
@@ -293,6 +303,10 @@ export class ArrowControls {
     };
     el.addEventListener('pointerup', (e) => release(e, false));
     el.addEventListener('pointercancel', (e) => release(e, true));
+    // The browser can drop the capture without a pointerup here (iPadOS does, e.g. when a
+    // system gesture takes the touch): end the drag, or it stays half-made and every
+    // other control ignores taps.
+    el.addEventListener('lostpointercapture', (e) => release(e, true));
   }
 
   private startPicking(connection: Connection): void {
@@ -374,6 +388,12 @@ export class ArrowControls {
       this.deleteSelected();
     }
   };
+}
+
+/** Does the canvas a connection starts from still exist? */
+function connectionCanvasesExist(ws: Workspace, c: Connection): boolean {
+  const id = c.kind === 'create' ? c.sourceId : c.inheritorId;
+  return ws.canvases.some((doc) => doc.id === id);
 }
 
 /** The canvas a connection starts from (not a target). */

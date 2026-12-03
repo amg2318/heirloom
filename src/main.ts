@@ -753,6 +753,7 @@ async function main(): Promise<void> {
    * workspace didn't change. Resolves to false if it failed (the error is shown).
    */
   async function switchProject(task: () => Promise<ViewTransform | undefined | null>): Promise<boolean> {
+    arrowControls.reset(); // a half-made arrow belongs to the project being left
     try {
       const saved = await task();
       if (saved !== null) {
