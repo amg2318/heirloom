@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ARROW_STYLE } from '../config';
 import { createBlock, markSourceMissing } from '../document/inheritedBlock';
 import { InheritanceGraph } from '../workspace/inheritanceGraph';
 import { arrowEmphasis, arrowLines, arrowQuads, depthWarning, edgeToEdge, hitArrow, lineage, type ArrowCanvas } from './arrows';
@@ -70,7 +71,7 @@ describe('arrowQuads', () => {
 
   it('keeps the same on-screen width at any zoom', () => {
     const lines = arrowLines([canvas('a', 0, 0), canvas('b', 300, 0, 'a')], 4);
-    expect(Math.hypot(arrowQuads(lines, new Map(), 4)[0]!.yAxis.x, arrowQuads(lines, new Map(), 4)[0]!.yAxis.y)).toBeCloseTo(12);
+    expect(Math.hypot(arrowQuads(lines, new Map(), 4)[0]!.yAxis.x, arrowQuads(lines, new Map(), 4)[0]!.yAxis.y)).toBeCloseTo((ARROW_STYLE.widthDevicePx + 1) * 4);
   });
 });
 

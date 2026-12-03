@@ -46,7 +46,7 @@ export interface PreviewTile {
 export const COMPOSITE_INSTANCE_FLOATS = 4; // dst x, y in the level-0 page · tile origin x, y in the canvas
 export const DOWNSAMPLE_INSTANCE_FLOATS = 12; // dst x, y, size, level · src x, y, has src, src page · paper rgba (premultiplied)
 export const TILE_QUAD_FLOATS = 16; // clip origin, x axis, y axis · texel rect · clamp rect · checker size, 0
-export const SOLID_QUAD_FLOATS = 12; // clip origin, x axis, y axis · rgba · checker size, 0
+export const SOLID_QUAD_FLOATS = 12; // clip origin, x axis, y axis · rgba · checker size, smooth (0 or 1)
 /** Checkerboard square size (device px) under canvases whose paper is hidden. */
 export const CHECKER_DEVICE_PX = 16;
 
@@ -853,12 +853,15 @@ export class RenderCore {
     const tiles: number[] = [];
     const solids: number[] = [];
     const runs: DisplayRun[] = [];
-    /** `checker`: checkerboard square size in device px under the colour (0 = none). */
-    const addSolid = (corners: ClipQuad, rgba: readonly number[], checker = 0): void => {
+    /**
+     * `checker`: checkerboard square size in device px under the colour (0 = none).
+     * `smooth`: fade the edges along the quad's x axis (see OverlayQuad).
+     */
+    const addSolid = (corners: ClipQuad, rgba: readonly number[], checker = 0, smooth = false): void => {
       const last = runs[runs.length - 1];
       if (last?.kind === 'solid') last.count++;
       else runs.push({ kind: 'solid', first: solids.length / SOLID_QUAD_FLOATS, count: 1 });
-      solids.push(...corners, ...rgba, checker, 0);
+      solids.push(...corners, ...rgba, checker, smooth ? 1 : 0);
     };
     for (const line of backgroundGrid(view.visible, view.canvasPxPerDevicePx)) addSolid(clipQuad(m, line.rect), line.color);
     let previousCanvas: CanvasId | null = null;
@@ -889,7 +892,10 @@ export class RenderCore {
         checker, 0,
       );
     }
-    for (const o of this.overlay) addSolid('rect' in o ? clipQuad(m, o.rect) : clipParallelogram(m, o), o.color);
+    for (const o of this.overlay) {
+      if ('rect' in o) addSolid(clipQuad(m, o.rect), o.color);
+      else addSolid(clipParallelogram(m, o), o.color, 0, o.smooth);
+    }
     return { tiles: new Float32Array(tiles), solids: new Float32Array(solids), runs };
   }
 }

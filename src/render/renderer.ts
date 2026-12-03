@@ -86,6 +86,8 @@ export interface OverlayQuad {
   xAxis: { x: number; y: number };
   yAxis: { x: number; y: number };
   color: Rgba;
+  /** Fade the two edges along the x axis over a device pixel, so slanted strokes aren't jagged. */
+  smooth?: boolean;
 }
 
 /** What the overlay pass draws, above every canvas. */

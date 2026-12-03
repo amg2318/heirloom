@@ -68,8 +68,8 @@ export const ARROW_STYLE = {
   opacity: { low: 0.3, medium: 0.6, full: 1 },
   color: [0.04, 0.52, 1] as const, // accent blue, like the selection outline
   missingColor: [0.95, 0.35, 0.2] as const, // source deleted: broken stub
-  widthDevicePx: 3,
-  headDevicePx: 14,
+  widthDevicePx: 6,
+  headDevicePx: 22,
   gapDevicePx: 8,
   stubDevicePx: 64,
 };

@@ -113,7 +113,8 @@ export function arrowQuads(
   canvasPxPerDevicePx: number,
 ): OverlayQuad[] {
   const s = ARROW_STYLE;
-  const width = s.widthDevicePx * canvasPxPerDevicePx;
+  // One device pixel wider than the style: the strokes' smooth edges fade over half a pixel each side.
+  const width = (s.widthDevicePx + 1) * canvasPxPerDevicePx;
   const head = s.headDevicePx * canvasPxPerDevicePx;
   const quads: OverlayQuad[] = [];
   for (const line of lines) {
@@ -186,7 +187,7 @@ function exitDistance(r: Rect, p: Vec2, dir: Vec2): number {
   return Math.min(tx, ty);
 }
 
-/** A straight stroke `length` long from `start` in direction `dir`, `width` wide. */
+/** A straight stroke `length` long from `start` in direction `dir`, `width` wide, with smooth sides. */
 function segment(start: Vec2, dir: Vec2, length: number, width: number, color: Rgba): OverlayQuad {
   const normal = { x: -dir.y, y: dir.x };
   return {
@@ -194,6 +195,7 @@ function segment(start: Vec2, dir: Vec2, length: number, width: number, color: R
     xAxis: { x: dir.x * length, y: dir.y * length },
     yAxis: { x: normal.x * width, y: normal.y * width },
     color,
+    smooth: true,
   };
 }
 
