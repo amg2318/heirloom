@@ -1,3 +1,5 @@
+import { hash2 } from './brushTip';
+
 /**
  * Dab interpolation: turns a sequence of stroke points into evenly spaced
  * round "dabs" (stamps). Spacing is a fraction of the current dab diameter,
@@ -91,4 +93,34 @@ export class DabInterpolator {
     copy.distanceSinceDab = this.distanceSinceDab;
     return copy;
   }
+}
+
+/** Spray dot radius range (canvas px). */
+const DOT_RADIUS = { min: 0.6, max: 1.6 };
+
+/**
+ * Spray: replace each dab by tiny dots scattered over its disc, `scatter`
+ * dots per 10 px of radius at full opacity (fewer at a lighter press). The
+ * dots are "random" but come from a hash of the dab's position, so the same
+ * stroke always gets the same dots and predicted dabs don't flicker.
+ */
+export function scatterDabs(dabs: readonly Dab[], scatter: number): Dab[] {
+  if (scatter <= 0) return [...dabs];
+  const dots: Dab[] = [];
+  for (const d of dabs) {
+    const count = Math.ceil((scatter * d.radius * d.opacity) / 10);
+    const seedX = Math.round(d.x * 16);
+    const seedY = Math.round(d.y * 16);
+    for (let i = 0; i < count; i++) {
+      const angle = 2 * Math.PI * hash2(seedX + i * 7919, seedY);
+      const distance = Math.sqrt(hash2(seedX, seedY + i * 104729)) * d.radius; // even over the disc
+      dots.push({
+        x: d.x + Math.cos(angle) * distance,
+        y: d.y + Math.sin(angle) * distance,
+        radius: lerp(DOT_RADIUS.min, DOT_RADIUS.max, hash2(seedX + i, seedY - i)),
+        opacity: d.opacity,
+      });
+    }
+  }
+  return dots;
 }
