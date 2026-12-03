@@ -14,6 +14,8 @@ export interface HistoryActions {
   pin(version: VersionEntry, pinned: boolean): void;
   remove(version: VersionEntry): void;
   thumbnail(version: VersionEntry): Promise<Uint8Array | null>;
+  /** The selected version changed: show it on the canvas (null: show the current state again). */
+  preview(version: VersionEntry | null): void;
 }
 
 export class HistoryPanel {
@@ -45,12 +47,28 @@ export class HistoryPanel {
   setVisible(visible: boolean): void {
     this.element.hidden = !visible;
     if (visible) this.render();
+    else this.select(null); // closing goes back to the current state
+  }
+
+  /** Collapse the selected version (back to the current state). */
+  deselect(): void {
+    this.select(null);
+    if (this.visible) this.render();
   }
 
   setVersions(versions: readonly VersionEntry[]): void {
     this.versions = [...versions].sort((a, b) => b.createdAt - a.createdAt);
-    if (!this.versions.some((v) => v.id === this.selectedId)) this.selectedId = null;
+    const selected = this.versions.find((v) => v.id === this.selectedId) ?? null;
+    if (!selected) this.select(null); // deleted
+    else this.actions.preview(selected); // renamed or pinned: still the same state
     if (this.visible) this.render();
+  }
+
+  private select(id: string | null): void {
+    this.confirmingDelete = false;
+    if (id === this.selectedId) return;
+    this.selectedId = id;
+    this.actions.preview(this.versions.find((v) => v.id === id) ?? null);
   }
 
   private render(): void {
@@ -77,8 +95,7 @@ export class HistoryPanel {
     text.append(name, meta);
     summary.append(img, text);
     summary.addEventListener('click', () => {
-      this.selectedId = this.selectedId === v.id ? null : v.id;
-      this.confirmingDelete = false;
+      this.select(this.selectedId === v.id ? null : v.id);
       this.render();
     });
     li.append(summary);
@@ -101,7 +118,11 @@ export class HistoryPanel {
     row.className = 'button-row';
     const restore = this.actions.restore;
     if (restore) {
-      row.append(button('Restore', () => restore(v), 'Make this version the working copy (the current state is kept as a version first)'));
+      const run = (): void => {
+        this.deselect(); // the restored state becomes the current one
+        restore(v);
+      };
+      row.append(button('Restore', run, 'Make this version the working copy (the current state is kept as a version first)'));
     }
     row.append(
       button(v.pinned ? 'Unpin' : 'Pin', () => this.actions.pin(v, !v.pinned), v.pinned ? 'Let retention remove it' : 'Always keep this version'),
