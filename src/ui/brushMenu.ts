@@ -12,7 +12,7 @@ import { Popover } from './formRows';
 /** What a card picks: one of the brushes, or the paint bucket. */
 export type BrushChoice = BrushId | 'bucket';
 
-const ICONS: Record<BrushChoice, string> = {
+export const BRUSH_ICONS: Record<BrushChoice, string> = {
   pencil: pencilIcon,
   ink: inkIcon,
   pastel: pastelIcon,
@@ -73,7 +73,7 @@ export class BrushMenu extends Popover {
     card.className = 'brush-card';
     card.setAttribute('aria-label', name);
     const label = Object.assign(document.createElement('span'), { textContent: name });
-    card.append(icon(ICONS[id], 44), label, preview);
+    card.append(icon(BRUSH_ICONS[id], 44), label, preview);
     card.addEventListener('click', () => this.choose(id));
     this.cards.set(id, card);
     return card;

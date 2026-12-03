@@ -1221,7 +1221,8 @@ body {
   inset: 18px 10px;
 }
 
-.block-transform-bar {
+.block-transform-bar,
+.last-used-bar {
   position: fixed;
   z-index: 10; /* above every panel and the HUD */
   left: 50%;
@@ -1229,8 +1230,10 @@ body {
   transform: translateX(-50%);
 }
 
-/* The bottom bars: layer/block transform, the selected arrow's actions and the canvas-picking hint. */
+/* The bottom bars: layer/block transform, the selected arrow's actions, the canvas-picking hint
+   and the tool last used in a version being looked at. */
 .block-transform-bar,
+.last-used-bar,
 .arrow-bar,
 .arrow-picker-hint {
   display: flex;
@@ -1272,6 +1275,24 @@ body {
 .panel.block-transform-bar button.active {
   background: #0086ff;
   font-weight: 600;
+}
+
+.last-used-bar > span:first-child {
+  padding: 0 8px;
+}
+
+.last-used-tool {
+  display: flex;
+  align-items: center;
+}
+
+.last-used-tool > span {
+  padding: 0 8px;
+}
+
+/* A message while the bar is up goes above it. */
+.last-used-bar:not([hidden]) ~ .banner {
+  bottom: calc(env(safe-area-inset-bottom) + 24px + 47px + 12px);
 }
 
 .block-transform-divider {

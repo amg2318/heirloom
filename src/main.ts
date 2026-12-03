@@ -44,6 +44,7 @@ import { ArrowControls } from './ui/arrowControls';
 import { arrowLines, arrowQuads, depthWarning } from './ui/arrows';
 import { watchOutsideTaps } from './ui/outsideTap';
 import { VersionPreviewMode } from './app/versionPreview';
+import { LastUsedBar } from './ui/lastUsedBar';
 import { BlockTransformMode } from './ui/blockTransformMode';
 import { LayerTransformMode } from './ui/layerTransformMode';
 import type { OverlayShape } from './render/renderer';
@@ -342,6 +343,7 @@ async function main(): Promise<void> {
         arrowControls.reset();
         picker.close();
       }
+      lastUsedBar.show(versionPreview.canvases ? (versionPreview.version?.lastBrush ?? null) : null);
       updateCompositeState();
       refreshUi();
     },
@@ -350,6 +352,7 @@ async function main(): Promise<void> {
       else showBanner('Not enough tile memory to show this version. Restore it to work on it.');
     },
   });
+  const lastUsedBar = new LastUsedBar();
   const thumbnails = new Thumbnails(workspace, renderer, requestFrame);
   const labels = new CanvasLabels(() => view, {
     select: (id) => {
@@ -1086,7 +1089,7 @@ async function main(): Promise<void> {
     );
   }
 
-  ui.append(undoIndicator.element, labels.element, arrowControls.element, blockTransform.element, layerTransform.element, topBar.element, toolRail.element, picker.element, brushPanel.element, brushMenu.element, settingsPanel.element, exportMenu.element, layersPanel.element, canvasPanel.element, historyPanel.element, projectsPage.element, hud.element, loupe.element, banner, blockTransform.bar, layerTransform.bar);
+  ui.append(undoIndicator.element, labels.element, arrowControls.element, blockTransform.element, layerTransform.element, topBar.element, toolRail.element, picker.element, brushPanel.element, brushMenu.element, settingsPanel.element, exportMenu.element, layersPanel.element, canvasPanel.element, historyPanel.element, projectsPage.element, hud.element, loupe.element, lastUsedBar.element, banner, blockTransform.bar, layerTransform.bar);
   refreshUi();
 
   installShortcuts({
