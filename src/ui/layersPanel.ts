@@ -5,7 +5,7 @@ import type { Editor } from '../document/editor';
 import type { LayerId, RasterLayer } from '../document/paintDocument';
 import { hexToRgb, rgbToHex } from './color';
 import { BlockSection, type BlockSectionActions } from './blockSection';
-import { visibilityCheckbox } from './formRows';
+import { showFill, visibilityCheckbox } from './formRows';
 import { icon } from './iconButton';
 import type { Thumbnails } from './thumbnails';
 
@@ -17,7 +17,8 @@ const BLEND_MODES: { mode: BlendMode; label: string }[] = [
 /**
  * Layers panel (Figma "drawing page (layers menu)"): a card per layer with a
  * drag handle, thumbnail, name and visibility checkbox; the active layer's
- * card is expanded with opacity, blend mode and layer actions. The list is shown top layer first (like every paint app),
+ * card is blue, and tapping it shows or hides its opacity, blend mode and
+ * layer actions. The list is shown top layer first (like every paint app),
  * while the document stores layers bottom first.
  *
  * Rows are rebuilt only when the list itself changes (order, names,
@@ -35,6 +36,8 @@ export class LayersPanel {
   private opacityOutput: HTMLOutputElement | null = null;
   private blendSelect: HTMLSelectElement | null = null;
   private opacityDrag = 0;
+  /** Whether the active layer's card shows its details; tapping the active card toggles it. */
+  private expanded = true;
   /** The inherited block's row, always last in the list (the block is drawn below every layer). */
   private readonly block: BlockSection;
 
@@ -100,6 +103,7 @@ export class LayersPanel {
     const signature = JSON.stringify([
       doc.id,
       editor.activeLayerId,
+      this.expanded,
       doc.layers.map((l) => [l.id, l.name, l.visible]),
     ]);
     if (signature !== this.signature) {
@@ -154,10 +158,17 @@ export class LayersPanel {
     main.append(handle, this.thumbnails.canvasFor(layer.id), name, visible);
     main.addEventListener('click', (e) => {
       if (handle.contains(e.target as Node) || visible.contains(e.target as Node)) return;
-      editor.setActiveLayer(layer.id);
+      if (isActive) {
+        this.expanded = !this.expanded;
+        this.update();
+      } else {
+        this.expanded = true; // a newly chosen layer opens
+        editor.setActiveLayer(layer.id);
+      }
     });
+    main.setAttribute('aria-expanded', String(isActive && this.expanded));
     li.append(main);
-    if (isActive) li.append(this.details(layer));
+    if (isActive && this.expanded) li.append(this.details(layer));
     return li;
   }
 
@@ -169,7 +180,7 @@ export class LayersPanel {
 
     const opacity = document.createElement('input');
     Object.assign(opacity, { type: 'range', min: '0', max: '1', step: '0.01', value: String(layer.opacity) });
-    opacity.className = 'layer-opacity';
+    opacity.className = 'fill-slider layer-opacity';
     opacity.setAttribute('aria-label', 'Opacity');
     showFill(opacity);
     const output = document.createElement('output');
@@ -253,9 +264,4 @@ function button(text: string, onClick: () => void, title: string): HTMLButtonEle
   b.setAttribute('aria-label', title);
   b.addEventListener('click', onClick);
   return b;
-}
-
-/** Colour the slider's track up to the thumb (CSS reads `--fill`). */
-function showFill(slider: HTMLInputElement): void {
-  slider.style.setProperty('--fill', `${Number(slider.value) * 100}%`);
 }
