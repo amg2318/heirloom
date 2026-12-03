@@ -441,7 +441,7 @@ struct VOut {
   @builtin(position) position: vec4f,
   @location(0) @interpolate(flat) color: vec4f,
   @location(1) @interpolate(flat) checker: f32,
-  @location(2) @interpolate(flat) smooth: f32,
+  @location(2) @interpolate(flat) smoothEdges: f32, // ("smooth" is a reserved word in WGSL)
   @location(3) across: f32, // 0 → 1 across the quad's y axis
 };
 
@@ -452,7 +452,7 @@ fn vs(@builtin(vertex_index) vi: u32, @location(0) a: vec4f, @location(1) b: vec
   out.position = vec4f(a.xy + q.x * a.zw + q.y * b.xy, 0.0, 1.0);
   out.color = vec4f(b.zw, c.xy);
   out.checker = c.z;
-  out.smooth = c.w;
+  out.smoothEdges = c.w;
   out.across = q.y;
   return out;
 }
@@ -461,7 +461,7 @@ fn vs(@builtin(vertex_index) vi: u32, @location(0) a: vec4f, @location(1) b: vec
 fn fs(in: VOut) -> @location(0) vec4f {
   // Smooth quads fade to nothing over the last device pixel at both long edges.
   let edgePx = min(in.across, 1.0 - in.across) / fwidth(in.across);
-  let coverage = select(1.0, clamp(edgePx, 0.0, 1.0), in.smooth > 0.5);
+  let coverage = select(1.0, clamp(edgePx, 0.0, 1.0), in.smoothEdges > 0.5);
   return overChecker(in.color * coverage, in.position.xy, in.checker);
 }
 `;
