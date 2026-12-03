@@ -1,5 +1,23 @@
 import type { PressureCurvePreset } from './pressureCurve';
 
+/**
+ * How one dab covers the pixels under it (see the dab shaders and
+ * `tipCoverage` in brushTip.ts, which must agree).
+ */
+export interface BrushTip {
+  /** Fraction of the radius that is fully opaque; the rest fades out. */
+  hardness: number;
+  /** 0..1: how strongly the paper grain cuts into the coverage (0 = smooth). */
+  grain: number;
+  /** Size of the grain in canvas pixels. */
+  grainScale: number;
+  /** Spray: each dab is replaced by this many tiny dots per 10 px of radius (0 = solid dabs). */
+  scatter: number;
+}
+
+/** The original round brush: a hard edge, no grain. */
+export const ROUND_TIP: BrushTip = { hardness: 0.8, grain: 0, grainScale: 1, scatter: 0 };
+
 export interface BrushSettings {
   /** Maximum dab diameter in document pixels (reached at full effective pressure). */
   diameter: number;
@@ -28,6 +46,7 @@ export interface BrushSettings {
   pressureFromSpeed: boolean;
   /** sRGB, 0..1 per channel. */
   color: [number, number, number];
+  tip: BrushTip;
 }
 
 export const DEFAULT_BRUSH: BrushSettings = {
@@ -43,4 +62,5 @@ export const DEFAULT_BRUSH: BrushSettings = {
   smoothing: 0.15,
   pressureFromSpeed: false,
   color: [0.08, 0.08, 0.1],
+  tip: ROUND_TIP,
 };
