@@ -560,6 +560,34 @@ body {
   justify-content: space-between;
 }
 
+/* The active layer's controls, spaced as in the Figma card ("layer card expanded"):
+   label → control 7–16 px, section → next label 11–19 px, 17 px to the card's bottom. */
+.layer-props {
+  gap: 0;
+  padding-bottom: 17px;
+}
+
+.panel .layer-props .layer-opacity {
+  margin-top: 7px;
+}
+
+.panel .layer-props .layer-opacity + .layer-actions {
+  margin-top: 19px;
+}
+
+.panel .layer-props .layer-label + .layer-actions,
+.panel .layer-props .layer-actions + .layer-label {
+  margin-top: 16px;
+}
+
+.panel .layer-props .layer-select {
+  margin-top: 8px;
+}
+
+.panel .layer-props .layer-select + .layer-label {
+  margin-top: 11px;
+}
+
 .layer-details output {
   font: inherit;
   color: #fff;
@@ -579,9 +607,6 @@ body {
   --fill: 100%;
 }
 
-.panel input.layer-opacity {
-  margin-bottom: 6px;
-}
 
 .fill-slider::-webkit-slider-runnable-track {
   height: 8px;
@@ -625,7 +650,7 @@ body {
   width: 100%;
   height: 31px;
   min-height: 31px;
-  margin: 3px 0 10px;
+  margin: 0;
   padding: 0 24px 0 8px;
   border-radius: 4px;
   background: #3a3a3c url('./assets/icons/drawing/chevron-down.svg') no-repeat right 8px center;
@@ -640,12 +665,12 @@ body {
 }
 
 .panel .layer-actions button {
-  min-height: 29px;
+  min-height: 34px;
   padding: 8px 12px;
   border-radius: 4px;
   background: var(--bar-bg);
   color: #c0c0c0;
-  font: 400 12px/13px var(--page-font);
+  font: 400 12px/18px var(--page-font);
 }
 
 .panel .layer-actions button:active {

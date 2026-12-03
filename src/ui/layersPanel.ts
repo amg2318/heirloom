@@ -172,11 +172,14 @@ export class LayersPanel {
     return li;
   }
 
-  /** Controls for the active layer. */
+  /**
+   * Controls for the active layer, top to bottom as in the Figma card
+   * ("layer card expanded"): opacity, layer actions, placement, blend, effects.
+   */
   private details(layer: RasterLayer): HTMLElement {
     const editor = this.editor!;
     const box = document.createElement('div');
-    box.className = 'layer-details';
+    box.className = 'layer-details layer-props';
 
     const opacity = document.createElement('input');
     Object.assign(opacity, { type: 'range', min: '0', max: '1', step: '0.01', value: String(layer.opacity) });
@@ -199,21 +202,44 @@ export class LayersPanel {
     blend.setAttribute('aria-label', 'Blend');
     for (const { mode, label } of BLEND_MODES) blend.append(new Option(label, mode, false, mode === layer.blendMode));
     blend.addEventListener('change', () => editor.setLayerProps(layer.id, { blendMode: blend.value as BlendMode }));
-    const blendLabel = Object.assign(document.createElement('div'), { className: 'layer-label', textContent: 'Blend' });
 
-    const actions = document.createElement('div');
-    actions.className = 'layer-actions';
-    actions.append(
+    const actions = buttonGrid(
       button('Rename', () => this.rename(layer.id), 'Rename layer'),
       button('Duplicate', () => editor.duplicateLayer(layer.id), 'Duplicate layer'),
       button('Clear', () => editor.clearLayer(layer.id), 'Clear layer'),
       button('Delete', () => editor.deleteLayer(layer.id), 'Delete layer'),
     );
 
+    // Placement changes the layer's pixels (a destructive transform); wired up in later steps.
+    const placement = buttonGrid(
+      button('Transform', () => {}, 'Move, scale and rotate the layer on the canvas'),
+      button('Refit', () => {}, 'Fit the layer’s content inside the canvas'),
+      button('Flip X', () => {}, 'Flip the layer horizontally'),
+      button('Flip Y', () => {}, 'Flip the layer vertically'),
+    );
+    for (const b of placement.querySelectorAll('button')) b.disabled = true;
+
+    // One effect per layer; wired up in a later step.
+    const effect = document.createElement('select');
+    effect.className = 'layer-select';
+    effect.setAttribute('aria-label', 'Effects');
+    effect.append(new Option('None', 'none'));
+    effect.disabled = true;
+
     this.opacitySlider = opacity;
     this.opacityOutput = output;
     this.blendSelect = blend;
-    box.append(opacityLabel, opacity, blendLabel, blend, actions);
+    box.append(
+      opacityLabel,
+      opacity,
+      actions,
+      label('Placement'),
+      placement,
+      label('Blend'),
+      blend,
+      label('Effects'),
+      effect,
+    );
     return box;
   }
 
@@ -254,6 +280,18 @@ export class LayersPanel {
     handle.addEventListener('pointerup', finish);
     handle.addEventListener('pointercancel', finish);
   }
+}
+
+function label(text: string): HTMLElement {
+  return Object.assign(document.createElement('div'), { className: 'layer-label', textContent: text });
+}
+
+/** Buttons in two equal columns (the card's layer actions and placement). */
+function buttonGrid(...buttons: HTMLButtonElement[]): HTMLElement {
+  const grid = document.createElement('div');
+  grid.className = 'layer-actions';
+  grid.append(...buttons);
+  return grid;
 }
 
 function button(text: string, onClick: () => void, title: string): HTMLButtonElement {
