@@ -212,7 +212,7 @@ export class RenameLayerCommand implements Command {
 }
 
 /**
- * Opacity, visibility and blend mode. Consecutive commands with the same
+ * Opacity, visibility, blend mode and effect. Consecutive commands with the same
  * `mergeKey` (e.g. one slider drag) collapse into one undo step.
  */
 export class SetLayerPropsCommand implements Command {

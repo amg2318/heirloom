@@ -22,7 +22,7 @@ function canvas(id: string, x: number, painted: number[] = []): CanvasRenderStat
     id,
     placement: { x, y: 0, width: 512, height: 512 },
     paper: [1, 1, 1],
-    sources: [{ kind: 'raster', opacity: 1, blendMode: 'normal', tiles: new Map(painted.map((k, i) => [k, i])) }],
+    sources: [{ kind: 'raster', opacity: 1, blendMode: 'normal', effect: null, tiles: new Map(painted.map((k, i) => [k, i])) }],
     liveStroke: null,
   };
 }
@@ -156,7 +156,7 @@ describe('RenderCore with tile residency', () => {
     const core = await withEvictedTile();
     core.merge('a', [{ key: 0, src: 100, dst: 102 }], style);
     // The document already shows the new tile 102 at key 0.
-    core.setCanvases([{ ...canvas('a', 0), sources: [{ kind: 'raster', opacity: 1, blendMode: 'normal', tiles: new Map([[0, 102]]) }] }]);
+    core.setCanvases([{ ...canvas('a', 0), sources: [{ kind: 'raster', opacity: 1, blendMode: 'normal', effect: null, tiles: new Map([[0, 102]]) }] }]);
     core.invalidate('a', [0]);
     const waiting = core.buildFrame(view, px);
     const origins = allComposites(waiting).flatMap((b) => [...b.instances].filter((_, i) => i % 4 >= 2));
@@ -172,7 +172,7 @@ describe('RenderCore with tile residency', () => {
     core.setCanvases([canvas('a', 0)]);
     core.merge('a', [{ key: 0, src: null, dst: 500 }], style);
     core.buildFrame(view, px);
-    core.setCanvases([{ ...canvas('a', 0), sources: [{ kind: 'raster', opacity: 1, blendMode: 'normal', tiles: new Map([[0, 500]]) }] }]);
+    core.setCanvases([{ ...canvas('a', 0), sources: [{ kind: 'raster', opacity: 1, blendMode: 'normal', effect: null, tiles: new Map([[0, 500]]) }] }]);
     core.invalidate('a', [0]);
     const batch = allComposites(core.buildFrame(view, px))[0]!;
     expect(batch.upload.lookup[0]).toBe(1); // tile 500 is in GPU slot 0 (stored as slot + 1)

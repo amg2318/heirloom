@@ -2,6 +2,7 @@ import addIcon from '../assets/icons/drawing/add.png';
 import dragIcon from '../assets/icons/drawing/drag.png';
 import type { BlendMode } from '../document/blend';
 import type { Editor } from '../document/editor';
+import { createEffect, type EffectKind } from '../document/effects';
 import type { LayerId, RasterLayer } from '../document/paintDocument';
 import { hexToRgb, rgbToHex } from './color';
 import { BlockSection, type BlockSectionActions } from './blockSection';
@@ -12,6 +13,13 @@ import type { Thumbnails } from './thumbnails';
 const BLEND_MODES: { mode: BlendMode; label: string }[] = [
   { mode: 'normal', label: 'Normal' },
   { mode: 'multiply', label: 'Multiply' },
+];
+
+const EFFECTS: { kind: EffectKind | 'none'; label: string }[] = [
+  { kind: 'none', label: 'None' },
+  { kind: 'grayscale', label: 'Grayscale' },
+  { kind: 'invert', label: 'Invert' },
+  { kind: 'posterize', label: 'Posterize' },
 ];
 
 /**
@@ -35,6 +43,8 @@ export class LayersPanel {
   private opacitySlider: HTMLInputElement | null = null;
   private opacityOutput: HTMLOutputElement | null = null;
   private blendSelect: HTMLSelectElement | null = null;
+  private effectSelect: HTMLSelectElement | null = null;
+  private levelsInput: HTMLInputElement | null = null;
   private opacityDrag = 0;
   /** Whether the active layer's card shows its details; tapping the active card toggles it. */
   private expanded = true;
@@ -105,6 +115,7 @@ export class LayersPanel {
       editor.activeLayerId,
       this.expanded,
       doc.layers.map((l) => [l.id, l.name, l.visible]),
+      editor.activeLayer.effect?.kind ?? 'none', // posterize adds a Levels field
     ]);
     if (signature !== this.signature) {
       this.signature = signature;
@@ -119,6 +130,10 @@ export class LayersPanel {
     if (this.opacitySlider) showFill(this.opacitySlider);
     if (this.opacityOutput) this.opacityOutput.textContent = `${Math.round(active.opacity * 100)}%`;
     if (this.blendSelect) this.blendSelect.value = active.blendMode;
+    if (this.effectSelect) this.effectSelect.value = active.effect?.kind ?? 'none';
+    if (this.levelsInput && document.activeElement !== this.levelsInput && active.effect?.kind === 'posterize') {
+      this.levelsInput.value = String(active.effect.levels);
+    }
     this.addButton.disabled = !editor.canAddLayer;
     this.paperInput.value = rgbToHex(doc.paper);
     this.paperEye.textContent = doc.paperVisible ? '●' : '○';
@@ -129,7 +144,7 @@ export class LayersPanel {
 
   private rebuild(): void {
     const layers = [...this.editor!.doc.layers].reverse();
-    this.opacitySlider = this.opacityOutput = this.blendSelect = null;
+    this.opacitySlider = this.opacityOutput = this.blendSelect = this.effectSelect = this.levelsInput = null;
     this.list.replaceChildren(...layers.map((layer) => this.row(layer)));
   }
 
@@ -219,16 +234,22 @@ export class LayersPanel {
     );
     for (const b of placement.querySelectorAll('button')) b.disabled = true;
 
-    // One effect per layer; wired up in a later step.
+    // One effect per layer, applied when compositing (the pixels are unchanged).
     const effect = document.createElement('select');
     effect.className = 'layer-select';
     effect.setAttribute('aria-label', 'Effects');
-    effect.append(new Option('None', 'none'));
-    effect.disabled = true;
+    for (const { kind, label } of EFFECTS) effect.append(new Option(label, kind, false, kind === (layer.effect?.kind ?? 'none')));
+    effect.addEventListener('change', () => {
+      const kind = effect.value as EffectKind | 'none';
+      editor.setLayerProps(layer.id, { effect: kind === 'none' ? null : createEffect(kind) });
+    });
+    const levels = layer.effect?.kind === 'posterize' ? this.levelsField(layer.id) : null;
 
     this.opacitySlider = opacity;
     this.opacityOutput = output;
     this.blendSelect = blend;
+    this.effectSelect = effect;
+    this.levelsInput = levels?.querySelector('input') ?? null;
     box.append(
       opacityLabel,
       opacity,
@@ -239,8 +260,24 @@ export class LayersPanel {
       blend,
       label('Effects'),
       effect,
+      ...(levels ? [levels] : []),
     );
     return box;
+  }
+
+  /** Posterize's number of levels (2–32); commits on Enter or leaving the field: one undo step. */
+  private levelsField(id: LayerId): HTMLElement {
+    const input = Object.assign(document.createElement('input'), { type: 'number', min: '2', max: '32', step: '1' });
+    input.setAttribute('aria-label', 'Posterize levels');
+    input.addEventListener('change', () => {
+      const v = Math.round(Number(input.value));
+      if (input.value === '' || !Number.isFinite(v)) return;
+      this.editor?.setLayerProps(id, { effect: { kind: 'posterize', levels: Math.min(32, Math.max(2, v)) } });
+    });
+    const row = document.createElement('label');
+    row.className = 'layer-label layer-levels';
+    row.append(Object.assign(document.createElement('span'), { textContent: 'Levels' }), input);
+    return row;
   }
 
   private rename(id: LayerId): void {

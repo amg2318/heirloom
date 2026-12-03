@@ -61,6 +61,13 @@ describe('validation', () => {
     expect(() => validateRecord(badHash)).toThrow(/bad hash/);
   });
 
+  it('accepts a layer with or without an effect, and rejects an unknown one', () => {
+    const good = validateRecord(migrateRecord(draftRecord));
+    const withEffect = (effect: unknown) => ({ ...good, layers: [{ ...good.layers[0]!, effect }] });
+    expect(() => validateRecord(withEffect({ kind: 'invert' }))).not.toThrow();
+    expect(() => validateRecord(withEffect({ kind: 'blur' }))).toThrow(/effect/);
+  });
+
   it('rejects a manifest listing a canvas twice', () => {
     const entry = { id: 'c', record: HASH_A };
     expect(() =>

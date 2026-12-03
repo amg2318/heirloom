@@ -123,17 +123,25 @@ fn blockColor(p: vec2f) -> vec4f {
   return sampleBlockPage(e0.x - 1u, uv);
 }
 
-fn applyEffects(c: vec4f) -> vec4f {
-  if (c.a <= 0.0) { return c; }
+// One effect (document/effects.ts) on a premultiplied colour: id 0 none, 1 grayscale, 2 invert, 3 posterize.
+fn applyEffect(c: vec4f, id: f32, levels: f32) -> vec4f {
+  if (id == 0.0 || c.a <= 0.0) { return c; }
   var rgb = c.rgb / c.a;
+  if (id == 1.0) { rgb = vec3f(dot(rgb, vec3f(0.2126, 0.7152, 0.0722))); }
+  else if (id == 2.0) { rgb = 1.0 - rgb; }
+  else if (id == 3.0) { let n = max(levels, 2.0) - 1.0; rgb = floor(rgb * n + 0.5) / n; }
+  return vec4f(rgb * c.a, c.a);
+}
+
+// The inherited block's effects, in order.
+fn applyEffects(c: vec4f) -> vec4f {
+  var out = c;
   let count = i32(u.v[${C.BLOCK_UNIFORM_BASE} + 3].z);
   for (var i = 0; i < count; i++) {
     let e = u.v[${C.BLOCK_UNIFORM_BASE} + 4 + i];
-    if (e.x == 1.0) { rgb = vec3f(dot(rgb, vec3f(0.2126, 0.7152, 0.0722))); } // grayscale
-    else if (e.x == 2.0) { rgb = 1.0 - rgb; } // invert
-    else if (e.x == 3.0) { let n = max(e.y, 2.0) - 1.0; rgb = floor(rgb * n + 0.5) / n; } // posterize to e.y levels
+    out = applyEffect(out, e.x, e.y);
   }
-  return vec4f(rgb * c.a, c.a);
+  return out;
 }
 `;
 
@@ -281,8 +289,8 @@ fn fs(in: VOut) -> @location(0) vec4f {
       if (info.z > 0.5) { layer = layer * (1.0 - m); }
       else { layer = vec4f(u.v[1].rgb * m, m) + layer * (1.0 - m); }
     }
-    let source = u.v[3 + i];
-    acc = blendOnto(acc, layer * source.x, i32(source.y));
+    let source = u.v[3 + i]; // opacity, blend mode, effect id, posterize levels
+    acc = blendOnto(acc, applyEffect(layer, source.z, source.w) * source.x, i32(source.y));
   }
   return acc;
 }

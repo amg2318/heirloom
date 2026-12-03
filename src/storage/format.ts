@@ -1,4 +1,5 @@
 import type { BlendMode, RGB } from '../document/blend';
+import { isEffect, type Effect } from '../document/effects';
 import type { InheritedBlock } from '../document/inheritedBlock';
 import type { ObjectHash } from './objectCodec';
 import { isObjectHash } from './objectCodec';
@@ -53,6 +54,8 @@ export interface LayerRecord {
   opacity: number;
   visible: boolean;
   blendMode: BlendMode;
+  /** Absent = no effect (projects saved before layers had effects). */
+  effect?: Effect;
   tiles: TileMap;
 }
 
@@ -224,6 +227,7 @@ export function validateRecord(value: unknown): CanvasRecord {
     check(isObject(layer) && isString(layer.id) && isString(layer.name), `${where}: layer`);
     check(isNumber(layer.opacity) && typeof layer.visible === 'boolean', `${where}: layer ${layer.id} settings`);
     check(layer.blendMode === 'normal' || layer.blendMode === 'multiply', `${where}: layer ${layer.id} blend mode`);
+    check(layer.effect === undefined || isEffect(layer.effect), `${where}: layer ${layer.id} effect`);
     checkTileMap(layer.tiles, `${where}, layer ${layer.id}`);
   }
   check(value.inherited === null || isObject(value.inherited), `${where}: inherited block`);

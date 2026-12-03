@@ -588,6 +588,24 @@ body {
   margin-top: 11px;
 }
 
+/* Posterize's levels, under the Effects menu (not in the Figma card). */
+.panel .layer-props .layer-select + .layer-levels {
+  align-items: center;
+  margin-top: 8px;
+}
+
+.panel .layer-levels input {
+  width: 64px;
+  height: 31px;
+  box-sizing: border-box;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 4px;
+  background: #3a3a3c;
+  color: #fff;
+  font: inherit;
+}
+
 .layer-details output {
   font: inherit;
   color: #fff;

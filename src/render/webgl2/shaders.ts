@@ -182,18 +182,25 @@ vec4 blockColor(vec2 p) {
   return sampleBlockPage(e0.x - 1u, uv);
 }
 
-vec4 applyEffects(vec4 c) {
-  if (c.a <= 0.0) return c;
+// One effect (document/effects.ts) on a premultiplied colour: id 0 none, 1 grayscale, 2 invert, 3 posterize.
+vec4 applyEffect(vec4 c, float id, float levels) {
+  if (id == 0.0 || c.a <= 0.0) return c;
   vec3 rgb = c.rgb / c.a;
+  if (id == 1.0) rgb = vec3(dot(rgb, vec3(0.2126, 0.7152, 0.0722)));
+  else if (id == 2.0) rgb = 1.0 - rgb;
+  else if (id == 3.0) { float n = max(levels, 2.0) - 1.0; rgb = floor(rgb * n + 0.5) / n; }
+  return vec4(rgb * c.a, c.a);
+}
+
+// The inherited block's effects, in order.
+vec4 applyEffects(vec4 c) {
   int count = int(u_v[${B} + 3].z);
   for (int i = 0; i < 3; i++) {
     if (i >= count) break;
     vec4 e = u_v[${B} + 4 + i];
-    if (e.x == 1.0) rgb = vec3(dot(rgb, vec3(0.2126, 0.7152, 0.0722)));
-    else if (e.x == 2.0) rgb = 1.0 - rgb;
-    else if (e.x == 3.0) { float n = max(e.y, 2.0) - 1.0; rgb = floor(rgb * n + 0.5) / n; }
+    c = applyEffect(c, e.x, e.y);
   }
-  return vec4(rgb * c.a, c.a);
+  return c;
 }
 
 void main() {
@@ -219,8 +226,8 @@ void main() {
       float m = mask * u_v[1].a;
       layer = info.z > 0.5 ? layer * (1.0 - m) : vec4(u_v[1].rgb * m, m) + layer * (1.0 - m);
     }
-    vec4 source = u_v[3 + i];
-    acc = blendOnto(acc, layer * source.x, int(source.y));
+    vec4 source = u_v[3 + i]; // opacity, blend mode, effect id, posterize levels
+    acc = blendOnto(acc, applyEffect(layer, source.z, source.w) * source.x, int(source.y));
   }
   o_color = acc;
 }`;

@@ -1,5 +1,6 @@
 import { ATLAS_PAGE_SIZE, MAX_LAYERS, PAGE_SIDE_TILES, TILES_X, TILE_COUNT, TILE_SIZE, THUMBNAIL_SIZE } from '../config';
 import { BLEND_MODE_IDS } from '../document/blend';
+import { effectUniforms } from '../document/effects';
 import { BLOCK_LOOKUP_WIDTH, BLOCK_PAGES, BLOCK_VEC4S, STAGING_SIZE } from './blockPacking';
 import { slotLocation, tileCoords, type TileKey, type TileSlot } from '../document/tiles';
 import type { CanvasRenderState, MergeJob, Rgba, StrokeStyle } from './renderer';
@@ -48,7 +49,7 @@ export function packLookup(
  *   [1] live stroke rgb, opacity
  *   [2] source count, live stroke source index (-1 = none), stroke mode (0 paint, 1 erase),
  *       render target size (an atlas page, or the staging target for canvases with a block)
- *   [3 + i] source i: opacity, blend mode id, 0, 0
+ *   [3 + i] source i: opacity, blend mode id, effect id (0 = none), posterize levels
  *   [BLOCK_UNIFORM_BASE …] the inherited block (see packBlockUniforms; all zero = no block)
  */
 export const BLOCK_UNIFORM_BASE = 3 + MAX_SOURCES;
@@ -70,7 +71,7 @@ export function packCompositeUniforms(state: CompositeInput, block: Float32Array
     8,
   );
   state.sources.slice(0, MAX_SOURCES).forEach((s, i) => {
-    u.set([s.opacity, BLEND_MODE_IDS[s.blendMode], 0, 0], 12 + i * 4);
+    u.set([s.opacity, BLEND_MODE_IDS[s.blendMode], ...effectUniforms(s.effect)], 12 + i * 4);
   });
   if (block) u.set(block, BLOCK_UNIFORM_BASE * 4);
   return u;

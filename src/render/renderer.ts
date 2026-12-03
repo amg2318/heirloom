@@ -1,5 +1,6 @@
 import type { Dab } from '../brush/dabs';
 import type { BlendMode, RGB } from '../document/blend';
+import type { Effect } from '../document/effects';
 import type { InheritedBlock } from '../document/inheritedBlock';
 import type { MergeJob, StrokeMode } from '../document/editor';
 import type { CanvasId } from '../document/paintDocument';
@@ -33,6 +34,7 @@ export interface RasterSource {
   kind: 'raster';
   opacity: number;
   blendMode: BlendMode;
+  effect: Effect | null;
   tiles: ReadonlyMap<TileKey, TileId>;
 }
 export type CompositeSource = RasterSource;

@@ -15,8 +15,8 @@ import type { CompositeInput } from './compositePacking';
 const state: CompositeInput = {
   paper: [0.9, 0.9, 0.8],
   sources: [
-    { kind: 'raster', opacity: 1, blendMode: 'normal', tiles: new Map([[0, 5]]) },
-    { kind: 'raster', opacity: 0.5, blendMode: 'multiply', tiles: new Map([[3, 0], [0, 7]]) },
+    { kind: 'raster', opacity: 1, blendMode: 'normal', effect: null, tiles: new Map([[0, 5]]) },
+    { kind: 'raster', opacity: 0.5, blendMode: 'multiply', effect: { kind: 'posterize', levels: 5 }, tiles: new Map([[3, 0], [0, 7]]) },
   ],
   liveStroke: { sourceIndex: 1, style: { color: [1, 0, 0], opacity: 0.8, mode: 'erase' } },
 };
@@ -32,13 +32,13 @@ describe('packLookup', () => {
 });
 
 describe('packCompositeUniforms', () => {
-  it('packs paper, live stroke, counts and per-source opacity/blend mode', () => {
+  it('packs paper, live stroke, counts and per-source opacity, blend mode and effect', () => {
     const u = [...packCompositeUniforms(state)];
     expect(u.slice(0, 4).map((v) => +v.toFixed(3))).toEqual([0.9, 0.9, 0.8, 1]);
     expect(u.slice(4, 8).map((v) => +v.toFixed(3))).toEqual([1, 0, 0, 0.8]);
     expect(u.slice(8, 12)).toEqual([2, 1, 1, 4096]);
     expect(u.slice(12, 16)).toEqual([1, 0, 0, 0]);
-    expect(u.slice(16, 20)).toEqual([0.5, 1, 0, 0]);
+    expect(u.slice(16, 20)).toEqual([0.5, 1, 3, 5]); // posterize (id 3), 5 levels
   });
 
   it('marks "no live stroke" with source index -1', () => {

@@ -1,4 +1,5 @@
 import { intersect, type Rect } from '../workspace/coords';
+import type { Effect } from './effects';
 import type { CanvasId } from './paintDocument';
 
 /**
@@ -41,7 +42,7 @@ export interface BlockCrop {
   height: number;
 }
 
-export type Effect = { kind: 'grayscale' } | { kind: 'invert' } | { kind: 'posterize'; levels: number };
+export type { Effect } from './effects';
 
 /** Screen and overlay are offered on blocks only (layers have normal and multiply). */
 export type BlockBlendMode = 'normal' | 'multiply' | 'screen' | 'overlay';
