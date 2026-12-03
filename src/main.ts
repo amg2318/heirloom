@@ -910,7 +910,7 @@ async function main(): Promise<void> {
       brushPanel.setVisible(false); // all open beside the rail
       brushMenu.setVisible(false);
       picker.toggle();
-      refreshUi(); // clears the Brushes button's outline
+      refreshUi(); // clears the Brushes and Brush settings buttons' outlines
     },
     toggleBrushes: () => {
       picker.close();
@@ -933,6 +933,7 @@ async function main(): Promise<void> {
       color: tools.brush.color,
       settings: tools.editableSettings,
       brushMenuOpen: brushMenu.visible,
+      brushSettingsOpen: brushPanel.visible,
       canUndo: workspace.history.canUndo,
       canRedo: workspace.history.canRedo,
     });
