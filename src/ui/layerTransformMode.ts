@@ -68,7 +68,7 @@ export class LayerTransformMode {
     this.element.hidden = true;
     this.body.className = 'block-transform-body';
     this.body.title = 'Drag to move';
-    this.bar.className = 'block-transform-bar layer-transform-bar panel';
+    this.bar.className = 'block-transform-bar panel';
     this.bar.append(
       Object.assign(document.createElement('span'), { textContent: 'Transform layer' }),
       button('Fit', () => this.fit()),

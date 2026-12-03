@@ -1229,26 +1229,21 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 6px 6px 16px;
-  pointer-events: auto;
-  white-space: nowrap;
-}
-
-/* The layer-transform bar, from the Figma "Transform layer menu" (node 88:1953). */
-.block-transform-bar.layer-transform-bar {
-  gap: 8px;
   padding: 8px;
   border-radius: 8px;
   background: var(--bar-bg);
   font: 400 14px/21px var(--page-font);
   color: #fff;
+  pointer-events: auto;
+  white-space: nowrap;
 }
 
-.layer-transform-bar span {
+/* The transform bars' contents, from the Figma "Transform layer menu" and "Crop block bar" (nodes 88:1953, 88:1955). */
+.block-transform-bar > span {
   padding: 0 8px;
 }
 
-.panel.layer-transform-bar button {
+.panel.block-transform-bar button {
   min-height: 34px;
   min-width: 0;
   padding: 8px 12px;
@@ -1258,8 +1253,19 @@ body {
   font: 400 12px/18px var(--page-font);
 }
 
-.panel.layer-transform-bar button:active {
+.panel.block-transform-bar button:active {
   background: #000;
+}
+
+.panel.block-transform-bar button.active {
+  background: #0086ff;
+  font-weight: 600;
+}
+
+.block-transform-divider {
+  width: 1px;
+  height: 31.5px;
+  background: #808082;
 }
 
 /* --- history (Phase 4) ---------------------------------------------------- */
