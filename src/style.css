@@ -2022,8 +2022,8 @@ body {
 
 .brush-card > img {
   position: absolute;
-  left: 12px;
-  top: 14px;
+  left: 18px; /* 44 px, centred where the design's 56 px icon was */
+  top: 20px;
 }
 
 .brush-card > span {

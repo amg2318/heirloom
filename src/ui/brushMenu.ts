@@ -73,7 +73,7 @@ export class BrushMenu extends Popover {
     card.className = 'brush-card';
     card.setAttribute('aria-label', name);
     const label = Object.assign(document.createElement('span'), { textContent: name });
-    card.append(icon(ICONS[id], 56), label, preview);
+    card.append(icon(ICONS[id], 44), label, preview);
     card.addEventListener('click', () => this.choose(id));
     this.cards.set(id, card);
     return card;
