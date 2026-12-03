@@ -442,6 +442,12 @@ export class RenderCore {
     this.invalidateDabs(dabs);
   }
 
+  /** The paint bucket: its mask goes into the stroke mask instead of dabs (see Renderer.setStrokeMask). */
+  setStrokeMask(rect: Rect, mask: Uint8Array): void {
+    if (this.strokeCanvas === null) return;
+    this.queue.push({ kind: 'mask', rect, mask });
+  }
+
   setPrediction(dabs: readonly Dab[]): void {
     if (this.strokeCanvas !== null) this.invalidateDabs([...this.queue.currentPrediction, ...dabs]);
     this.queue.setPrediction(dabs, this.strokeTip);
@@ -784,7 +790,7 @@ export class RenderCore {
    */
   private toSlots(item: QueuedWork, ops: FrameOp[], readbacks: Readback[]): 'done' | 'needsTiles' | 'needsRoom' {
     const r = this.residency;
-    if (item.kind === 'clearMask' || item.kind === 'dabs' || item.kind === 'evict' || item.kind === 'upload') {
+    if (item.kind === 'clearMask' || item.kind === 'dabs' || item.kind === 'mask' || item.kind === 'evict' || item.kind === 'upload') {
       ops.push(item);
       return 'done';
     }

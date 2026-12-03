@@ -1,5 +1,6 @@
 import type { BrushTip } from '../brush/brushSettings';
 import type { Size } from './renderCore';
+import type { Rect } from '../workspace/coords';
 import type { Dab, MergeJob, Rgba8, StrokeStyle } from './renderer';
 import type { Affine } from '../document/inheritedBlock';
 import type { ResampleJob } from '../document/layerTransform';
@@ -34,6 +35,8 @@ export interface DabBatch {
 export type FrameOp =
   | { kind: 'clearMask' }
   | ({ kind: 'dabs' } & DabBatch)
+  /** Write a CPU-made coverage mask (one byte per pixel, `rect` canvas px) into the stroke mask: the paint bucket. */
+  | { kind: 'mask'; rect: Rect; mask: Uint8Array }
   | { kind: 'merge'; jobs: MergeJob[]; style: StrokeStyle; canvas: Size }
   /** Zero `zero` slots, then run `copies` in order (resizing a canvas). */
   | { kind: 'copies'; zero: TileSlot[]; copies: TileCopy[] }

@@ -223,6 +223,11 @@ export interface Renderer {
    */
   beginStroke(canvasId: CanvasId, tip: BrushTip): void;
   addStrokeDabs(dabs: readonly Dab[]): void;
+  /**
+   * Instead of dabs, write a whole coverage mask into the stroke mask (the
+   * paint bucket): one byte per pixel of `rect` (canvas px), row by row.
+   */
+  setStrokeMask(rect: Rect, mask: Uint8Array): void;
   /** Replace the temporary predicted dabs ([] clears them). */
   setPredictedDabs(dabs: readonly Dab[]): void;
   /** Write `src tile + stroke mask` (clipped to the canvas) into each job's `dst` slot. */

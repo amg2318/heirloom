@@ -252,7 +252,7 @@ export class WebGPURenderer implements Renderer {
     this.level0Pages = new Pages(device, 'composite page', COMPOSITE_LEVEL0_PAGES);
     this.previewPages = new Pages(device, 'preview page', Number.MAX_SAFE_INTEGER);
     this.dummyPage = device.createTexture({ label: 'dummy page', size: [1, 1], format: TILE_FORMAT, usage: T.TEXTURE_BINDING });
-    const maskUsage = T.RENDER_ATTACHMENT | T.TEXTURE_BINDING;
+    const maskUsage = T.RENDER_ATTACHMENT | T.TEXTURE_BINDING | T.COPY_DST; // COPY_DST: the paint bucket's mask
     const maskSize = [MASK_SIZE, MASK_SIZE];
     this.strokeMask = device.createTexture({ label: 'stroke mask', size: maskSize, format: MASK_FORMAT, usage: maskUsage });
     this.predictionMask = device.createTexture({ label: 'prediction mask', size: maskSize, format: MASK_FORMAT, usage: maskUsage });
@@ -423,6 +423,10 @@ export class WebGPURenderer implements Renderer {
 
   beginStroke(canvasId: CanvasId, tip: BrushTip): void {
     this.core.beginStroke(canvasId, tip);
+  }
+
+  setStrokeMask(rect: Rect, mask: Uint8Array): void {
+    this.core.setStrokeMask(rect, mask);
   }
 
   addStrokeDabs(dabs: readonly Dab[]): void {
@@ -624,6 +628,8 @@ export class WebGPURenderer implements Renderer {
         for (const c of op.copies) this.copyTile(encoder, c.src, c.sx, c.sy, c.dst, c.dx, c.dy, c.width, c.height);
       } else if (op.kind === 'resample') {
         afterSubmit.push(this.encodeResample(encoder, op));
+      } else if (op.kind === 'mask') {
+        afterSubmit.push(this.encodeMaskUpload(encoder, op.rect, op.mask));
       } else if (op.kind === 'evict') {
         // Read the tile back before anything later in this encoder reuses the slot.
         const buffer = this.device.createBuffer({ size: TILE_BYTES, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
@@ -938,6 +944,26 @@ export class WebGPURenderer implements Renderer {
   }
 
   // --- resources ------------------------------------------------------------
+
+  /**
+   * Copy the paint bucket's mask into the stroke mask through a staging
+   * buffer, so it stays in order with the clear before it (queue.writeTexture
+   * would run before this whole encoder). Rows are padded to 256 bytes, as
+   * buffer-to-texture copies require. Returns the clean-up.
+   */
+  private encodeMaskUpload(encoder: GPUCommandEncoder, rect: Rect, mask: Uint8Array): () => Promise<void> {
+    const bytesPerRow = Math.ceil(rect.width / 256) * 256;
+    const staging = this.device.createBuffer({ size: bytesPerRow * rect.height, usage: GPUBufferUsage.COPY_SRC, mappedAtCreation: true });
+    const padded = new Uint8Array(staging.getMappedRange());
+    for (let y = 0; y < rect.height; y++) padded.set(mask.subarray(y * rect.width, (y + 1) * rect.width), y * bytesPerRow);
+    staging.unmap();
+    encoder.copyBufferToTexture(
+      { buffer: staging, bytesPerRow },
+      { texture: this.strokeMask, origin: { x: rect.x, y: rect.y } },
+      [rect.width, rect.height],
+    );
+    return async () => staging.destroy();
+  }
 
   private clearPass(encoder: GPUCommandEncoder, texture: GPUTexture): void {
     encoder

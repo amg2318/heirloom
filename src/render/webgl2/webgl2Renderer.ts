@@ -215,6 +215,10 @@ export class WebGL2Renderer implements Renderer {
     this.core.beginStroke(canvasId, tip);
   }
 
+  setStrokeMask(rect: Rect, mask: Uint8Array): void {
+    this.core.setStrokeMask(rect, mask);
+  }
+
   addStrokeDabs(dabs: readonly Dab[]): void {
     this.core.addDabs(dabs);
   }
@@ -324,6 +328,7 @@ export class WebGL2Renderer implements Renderer {
     for (const op of ops) {
       if (op.kind === 'clearMask') this.clear(this.strokeMask, 0, 0, 0, 0);
       else if (op.kind === 'dabs') this.drawDabs(this.strokeMask, op);
+      else if (op.kind === 'mask') this.writeMask(op.rect, op.mask);
       else if (op.kind === 'merge') this.merge(op);
       else if (op.kind === 'copies') {
         for (const slot of op.zero) this.clearSlot(slot);
@@ -418,6 +423,15 @@ export class WebGL2Renderer implements Renderer {
     const at = slotLocation(slot);
     gl.bindTexture(gl.TEXTURE_2D, this.previewPages[at.page]!.texture);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, at.x, at.y, TILE_SIZE, TILE_SIZE, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
+  }
+
+  /** The paint bucket's mask, one byte per pixel, into the stroke mask. */
+  private writeMask(rect: Rect, mask: Uint8Array): void {
+    const gl = this.gl;
+    gl.bindTexture(gl.TEXTURE_2D, this.strokeMask.texture);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); // rows of any width
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, rect.x, rect.y, rect.width, rect.height, gl.RED, gl.UNSIGNED_BYTE, mask);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
   }
 
   private writeSlot(slot: TileSlot, rgba: Uint8Array): void {
