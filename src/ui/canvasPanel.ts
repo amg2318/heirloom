@@ -1,7 +1,10 @@
+import addIcon from '../assets/icons/drawing/add.png';
 import { MAX_CANVAS_SIZE } from '../config';
 import type { Anchor } from '../document/retile';
 import type { PaintDocument } from '../document/paintDocument';
 import { CANVAS_PRESETS } from '../workspace/presets';
+import { icon } from './iconButton';
+import { askForName } from './renameDialog';
 
 type Size = { width: number; height: number };
 
@@ -19,34 +22,29 @@ export interface CanvasPanelActions {
   fitAll(): void;
 }
 
-/** Snapping while dragging a canvas by its label. Read by the app on each move. */
-export interface SnapSettings {
-  edges: boolean;
-  grid: boolean;
-}
-
 const CUSTOM = 'custom';
 
 /**
- * The Canvases panel:
- *  - a list of every canvas (the navigator): tap one to select it and zoom to it;
- *  - "New canvas" from a preset or a custom size (≤ MAX_CANVAS_SIZE);
- *  - the selected canvas's name, size (resize around an anchor), and
- *    duplicate / bring to front / delete;
- *  - snapping options for dragging canvases by their labels.
+ * The Canvases menu (Figma "drawing page (canvas menu)", node 88:539): one
+ * card per canvas, front-most first. Tap a card to select the canvas and
+ * bring it into view; the selected card is blue and opens (tap it again to
+ * fold it) with Rename / Duplicate / To front / Delete, Export PNG, and a
+ * resize (size preset or custom fields, anchor, Resize). The header's +
+ * adds a blank canvas the size of the selected one.
  * Every change goes through the workspace, so it can be undone.
  */
 export class CanvasPanel {
   readonly element = document.createElement('aside');
-  readonly snapping: SnapSettings = { edges: true, grid: false };
   private readonly list = document.createElement('ol');
-  private readonly details = document.createElement('section');
-  private readonly nameInput = textInput();
+  /** The selected canvas's controls, moved into its card on each rebuild. */
+  private readonly details = document.createElement('div');
   private readonly resizeSize: SizePicker;
   private anchor: Anchor = { x: 0.5, y: 0.5 };
   private readonly anchorButtons: HTMLButtonElement[] = [];
   private signature = '';
   private selectedId: string | null = null;
+  /** Whether the selected card is open. */
+  private expanded = true;
 
   constructor(
     private readonly canvases: () => readonly PaintDocument[],
@@ -57,49 +55,45 @@ export class CanvasPanel {
     this.element.hidden = true;
 
     const header = document.createElement('header');
-    header.append(heading('Canvases'), button('Fit all', actions.fitAll, 'Zoom to fit all canvases (⇧1)'));
+    const fitAll = button('Fit all', actions.fitAll, 'Zoom to fit all canvases (⇧1)');
+    fitAll.className = 'canvases-fit';
+    const add = button('', () => this.addCanvas(), 'New canvas, the size of the selected one');
+    add.className = 'layers-add';
+    add.append(icon(addIcon, 24));
+    const tools = document.createElement('div');
+    tools.className = 'canvases-header-buttons';
+    tools.append(fitAll, add);
+    header.append(heading('Canvases'), tools);
 
-    // New canvas.
-    const create = section('New canvas');
-    const newSize = new SizePicker({ width: CANVAS_PRESETS[0]!.width, height: CANVAS_PRESETS[0]!.height });
-    create.append(newSize.element, button('Create', () => actions.create(newSize.value()), 'Create a canvas of this size'));
-
-    // Selected canvas.
+    // The selected canvas's controls, top to bottom as in the Figma card ("canvas card expanded").
     const id = (): string | null => this.selectedId;
-    this.nameInput.addEventListener('change', () => {
-      const canvasId = id();
-      if (canvasId) actions.rename(canvasId, this.nameInput.value);
-    });
     this.resizeSize = new SizePicker({ width: 1, height: 1 });
-    const resizeButton = button('Resize', () => {
+    this.details.className = 'canvas-details';
+    const exportPng = button('Export PNG', () => id() && actions.exportPng(id()!), 'Save this canvas as a PNG at full resolution, inherited content included');
+    exportPng.classList.add('canvas-wide');
+    const resize = button('Resize', () => {
       const canvasId = id();
       if (canvasId) actions.resize(canvasId, this.resizeSize.value(), this.anchor);
     }, 'Change the canvas size; the anchor stays in place');
-    const commands = document.createElement('div');
-    commands.className = 'button-row';
-    commands.append(
-      button('Duplicate', () => id() && actions.duplicate(id()!), 'Duplicate canvas'),
-      button('To front', () => id() && actions.bringToFront(id()!), 'Bring to front'),
-      button('Delete', () => id() && actions.remove(id()!), 'Delete canvas (undo brings it back)'),
-      button('Export PNG', () => id() && actions.exportPng(id()!), 'Save this canvas as a PNG at full resolution, inherited content included'),
-    );
+    resize.classList.add('canvas-wide');
+    const anchorRow = document.createElement('div');
+    anchorRow.className = 'canvas-anchor';
+    anchorRow.append(label('Anchor'), this.anchorGrid());
     this.details.append(
-      heading('Selected canvas', 'h3'),
-      labelled('Name', this.nameInput),
+      buttonGrid(
+        button('Rename', () => this.rename(), 'Rename canvas'),
+        button('Duplicate', () => id() && actions.duplicate(id()!), 'Duplicate canvas'),
+        button('To front', () => id() && actions.bringToFront(id()!), 'Bring to front'),
+        button('Delete', () => id() && actions.remove(id()!), 'Delete canvas (undo brings it back)'),
+      ),
+      exportPng,
+      label('Size'),
       this.resizeSize.element,
-      labelled('Anchor', this.anchorGrid()),
-      resizeButton,
-      commands,
+      anchorRow,
+      resize,
     );
 
-    // Snapping.
-    const snap = section('Snap when moving');
-    snap.append(
-      checkbox('Canvas edges', this.snapping.edges, (on) => (this.snapping.edges = on)),
-      checkbox('Grid (256 px)', this.snapping.grid, (on) => (this.snapping.grid = on)),
-    );
-
-    this.element.append(header, this.list, this.details, create, snap);
+    this.element.append(header, this.list);
     this.update();
   }
 
@@ -116,34 +110,56 @@ export class CanvasPanel {
     if (this.element.hidden) return;
     const canvases = this.canvases();
     const activeId = this.activeId();
-    const signature = JSON.stringify([activeId, canvases.map((c) => [c.id, c.name, c.width, c.height])]);
+    const signature = JSON.stringify([activeId, this.expanded, canvases.map((c) => [c.id, c.name, c.width, c.height])]);
     if (signature === this.signature) return;
     this.signature = signature;
 
-    // Front-most canvas first, like a layer list.
-    this.list.replaceChildren(...[...canvases].reverse().map((c) => this.row(c, c.id === activeId)));
-
     const active = canvases.find((c) => c.id === activeId) ?? null;
-    this.details.hidden = active === null;
-    if (!active) return;
-    const changedSelection = active.id !== this.selectedId;
-    this.selectedId = active.id;
-    if (document.activeElement !== this.nameInput) this.nameInput.value = active.name;
-    if (changedSelection || !this.resizeSize.focused) this.resizeSize.set(active);
+    const changedSelection = active?.id !== this.selectedId;
+    this.selectedId = active?.id ?? null;
+    if (active && (changedSelection || !this.resizeSize.focused)) this.resizeSize.set(active);
+
+    // Front-most canvas first, like a layer list.
+    this.list.replaceChildren(...[...canvases].reverse().map((c) => this.card(c, c.id === activeId)));
   }
 
-  private row(canvas: PaintDocument, active: boolean): HTMLLIElement {
+  private card(canvas: PaintDocument, active: boolean): HTMLLIElement {
     const li = document.createElement('li');
     li.className = 'canvas-row';
     li.classList.toggle('active', active);
-    const name = document.createElement('span');
-    name.textContent = canvas.name;
-    const size = document.createElement('span');
-    size.className = 'canvas-size';
-    size.textContent = `${canvas.width} × ${canvas.height}`;
-    li.append(name, size);
-    li.addEventListener('click', () => this.actions.show(canvas.id));
+    const main = document.createElement('div');
+    main.className = 'canvas-main';
+    main.textContent = canvas.name;
+    main.title = `${canvas.width} × ${canvas.height}`;
+    main.setAttribute('aria-expanded', String(active && this.expanded));
+    main.addEventListener('click', () => {
+      if (active) {
+        this.expanded = !this.expanded;
+        this.update();
+      } else {
+        this.expanded = true; // a newly chosen canvas opens
+        this.actions.show(canvas.id);
+      }
+    });
+    li.append(main);
+    if (active && this.expanded) li.append(this.details);
     return li;
+  }
+
+  /** "+": a blank canvas the size of the selected one (or the first preset if none is selected). */
+  private addCanvas(): void {
+    const active = this.canvases().find((c) => c.id === this.activeId());
+    const preset = CANVAS_PRESETS[0]!;
+    this.expanded = true;
+    this.actions.create(active ? { width: active.width, height: active.height } : { width: preset.width, height: preset.height });
+  }
+
+  private rename(): void {
+    const canvas = this.canvases().find((c) => c.id === this.selectedId);
+    if (!canvas) return;
+    void askForName({ title: 'Rename canvas', label: 'Canvas name', name: canvas.name }).then((name) => {
+      if (name !== null) this.actions.rename(canvas.id, name);
+    });
   }
 
   /** A 3 × 3 grid of buttons choosing where the canvas stays put when resized. */
@@ -191,7 +207,7 @@ class SizePicker {
     this.height.addEventListener('input', fieldsChanged);
     const fields = document.createElement('div');
     fields.className = 'size-fields';
-    fields.append(this.width, document.createTextNode('×'), this.height);
+    fields.append(this.width, Object.assign(document.createElement('span'), { textContent: 'X' }), this.height);
     this.element.append(this.preset, fields);
     this.set(initial);
   }
@@ -237,33 +253,16 @@ function heading(text: string, tag: 'h2' | 'h3' = 'h2'): HTMLElement {
   return Object.assign(document.createElement(tag), { textContent: text });
 }
 
-function section(title: string): HTMLElement {
-  const s = document.createElement('section');
-  s.append(heading(title, 'h3'));
-  return s;
+function label(text: string): HTMLElement {
+  return Object.assign(document.createElement('div'), { className: 'canvas-field-label', textContent: text });
 }
 
-function labelled(text: string, control: HTMLElement): HTMLLabelElement {
-  const label = document.createElement('label');
-  label.className = 'field';
-  label.append(Object.assign(document.createElement('span'), { textContent: text }), control);
-  return label;
-}
-
-function checkbox(text: string, checked: boolean, onChange: (on: boolean) => void): HTMLLabelElement {
-  const input = document.createElement('input');
-  input.type = 'checkbox';
-  input.checked = checked;
-  input.addEventListener('change', () => onChange(input.checked));
-  const label = labelled(text, input);
-  return label;
-}
-
-function textInput(): HTMLInputElement {
-  const input = document.createElement('input');
-  input.type = 'text';
-  input.maxLength = 80;
-  return input;
+/** Buttons in two equal columns, like the layer card's actions. */
+function buttonGrid(...buttons: HTMLButtonElement[]): HTMLElement {
+  const grid = document.createElement('div');
+  grid.className = 'layer-actions';
+  grid.append(...buttons);
+  return grid;
 }
 
 function numberInput(): HTMLInputElement {

@@ -11,14 +11,21 @@ export interface SettingsActions {
   setRotationEnabled(enabled: boolean): void;
 }
 
+/** Snapping while dragging a canvas by its label. Read by the app on each move. */
+export interface SnapSettings {
+  edges: boolean;
+  grid: boolean;
+}
+
 /**
  * Settings popover (the top bar's gear): the project's name, finger drawing,
- * arrows between canvases, and a collapsible debug section for measuring the
+ * arrows between canvases, snapping when moving canvases, and a collapsible debug section for measuring the
  * prototype.
  */
 export class SettingsPanel extends Popover {
   /** Extra debug content (e.g. stress mode) can be appended here. */
   readonly debugBody: HTMLElement;
+  readonly snapping: SnapSettings = { edges: true, grid: false };
   private readonly fingerSelect = document.createElement('select');
   private readonly arrows: HTMLInputElement;
   private readonly projectName = document.createElement('input');
@@ -37,7 +44,16 @@ export class SettingsPanel extends Popover {
     this.arrows = arrows.input;
     const main = document.createElement('div');
     main.className = 'popover-body';
-    main.append(title, this.nameSetting(actions.renameProject), this.fingerSetting(), arrows.element);
+    const snapTitle = Object.assign(document.createElement('h3'), { textContent: 'When moving a canvas' });
+    main.append(
+      title,
+      this.nameSetting(actions.renameProject),
+      this.fingerSetting(),
+      arrows.element,
+      snapTitle,
+      checkboxRow('Snap to other canvases’ edges', this.snapping.edges, (on) => (this.snapping.edges = on)).element,
+      checkboxRow('Snap to a 256 px grid', this.snapping.grid, (on) => (this.snapping.grid = on)).element,
+    );
 
     const details = document.createElement('details');
     const summary = document.createElement('summary');

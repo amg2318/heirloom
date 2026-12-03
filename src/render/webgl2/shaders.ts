@@ -350,21 +350,32 @@ void main() {
 export const SOLID_VS = `${HEADER}${TO_CLIP}
 layout(location = 0) in vec4 a_a;   // clip origin, x axis
 layout(location = 1) in vec4 a_b;   // y axis, rgba.rg
-layout(location = 2) in vec4 a_c;   // rgba.ba, checker size, 0
+layout(location = 2) in vec4 a_c;   // rgba.ba, checker size, smooth
 flat out vec4 v_color;
 flat out float v_checker;
+flat out float v_smooth;
+out float v_across; // 0 → 1 across the quad's y axis
 void main() {
   vec2 q = quadCorner();
   v_color = vec4(a_b.zw, a_c.xy);
   v_checker = a_c.z;
+  v_smooth = a_c.w;
+  v_across = q.y;
   gl_Position = vec4(a_a.xy + q.x * a_a.zw + q.y * a_b.xy, 0.0, 1.0);
 }`;
 
 export const SOLID_FS = `${HEADER}${CHECKER_GLSL}
 flat in vec4 v_color;
 flat in float v_checker;
+flat in float v_smooth;
+in float v_across;
 out vec4 o_color;
-void main() { o_color = overChecker(v_color, gl_FragCoord.xy, v_checker); }`;
+void main() {
+  // Smooth quads fade to nothing over the last device pixel at both long edges.
+  float edgePx = min(v_across, 1.0 - v_across) / fwidth(v_across);
+  float coverage = v_smooth > 0.5 ? clamp(edgePx, 0.0, 1.0) : 1.0;
+  o_color = overChecker(v_color * coverage, gl_FragCoord.xy, v_checker);
+}`;
 
 // --- readback helpers -----------------------------------------------------------
 
