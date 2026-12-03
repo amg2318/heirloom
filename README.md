@@ -235,8 +235,8 @@ Saving has no indicator: save errors and read-only mode show as messages at the 
 - The selected canvas has a blue outline; a faint grid marks empty space.
 
 **Layers panel** (Figma "drawing page (layers menu)"): a card per layer, top layer first. Tap a card to
-select it. The checkbox shows or hides a layer; drag the ≡ handle to reorder. The selected layer's card
-(blue) shows its opacity (one undo step per slider drag), blend mode, rename,
+select it; tap the selected card again to fold its details away or open them. The checkbox shows or hides a
+layer; drag the ≡ handle to reorder. The selected layer's card (blue), when open, shows its opacity (one undo step per slider drag), blend mode, rename,
 duplicate, clear and delete. **Background** sets the paper colour, which the eraser never removes; its ●
 hides the paper, making the canvas transparent (shown over a checkerboard), so canvases inheriting it see
 only its strokes. The inherited block has its own row at the bottom (see below).
