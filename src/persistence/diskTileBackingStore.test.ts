@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { TILE_BYTES } from '../config';
 import { TileStore } from '../document/tileStore';
 import { TileResidency } from '../render/residency';
@@ -70,8 +70,12 @@ describe('DiskTileBackingStore', () => {
     const residency = new TileResidency(4, reopened);
     residency.adoptStored([adopted.id]);
     expect(residency.ensure([adopted.id])).toBe(false); // starts loading
-    await new Promise((r) => setTimeout(r, 10));
-    const [upload] = residency.takeUploads(4);
-    expect(upload?.rgba).toEqual(tile(3));
+    // Wait for the load itself (not a fixed delay, which is flaky on a busy machine).
+    const upload = await vi.waitFor(() => {
+      const [u] = residency.takeUploads(4);
+      if (!u) throw new Error('not loaded yet');
+      return u;
+    });
+    expect(upload.rgba).toEqual(tile(3));
   });
 });
