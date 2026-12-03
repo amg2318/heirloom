@@ -560,6 +560,52 @@ body {
   justify-content: space-between;
 }
 
+/* The active layer's controls, spaced as in the Figma card ("layer card expanded"):
+   label → control 7–16 px, section → next label 11–19 px, 17 px to the card's bottom. */
+.layer-props {
+  gap: 0;
+  padding-bottom: 17px;
+}
+
+.panel .layer-props .layer-opacity {
+  margin-top: 7px;
+}
+
+.panel .layer-props .layer-opacity + .layer-actions {
+  margin-top: 19px;
+}
+
+.panel .layer-props .layer-label + .layer-actions,
+.panel .layer-props .layer-actions + .layer-label {
+  margin-top: 16px;
+}
+
+.panel .layer-props .layer-select {
+  margin-top: 8px;
+}
+
+.panel .layer-props .layer-select + .layer-label {
+  margin-top: 11px;
+}
+
+/* Posterize's levels, under the Effects menu (not in the Figma card). */
+.panel .layer-props .layer-select + .layer-levels {
+  align-items: center;
+  margin-top: 8px;
+}
+
+.panel .layer-levels input {
+  width: 64px;
+  height: 31px;
+  box-sizing: border-box;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 4px;
+  background: #3a3a3c;
+  color: #fff;
+  font: inherit;
+}
+
 .layer-details output {
   font: inherit;
   color: #fff;
@@ -579,9 +625,6 @@ body {
   --fill: 100%;
 }
 
-.panel input.layer-opacity {
-  margin-bottom: 6px;
-}
 
 .fill-slider::-webkit-slider-runnable-track {
   height: 8px;
@@ -625,7 +668,7 @@ body {
   width: 100%;
   height: 31px;
   min-height: 31px;
-  margin: 3px 0 10px;
+  margin: 0;
   padding: 0 24px 0 8px;
   border-radius: 4px;
   background: #3a3a3c url('./assets/icons/drawing/chevron-down.svg') no-repeat right 8px center;
@@ -640,12 +683,12 @@ body {
 }
 
 .panel .layer-actions button {
-  min-height: 29px;
+  min-height: 34px;
   padding: 8px 12px;
   border-radius: 4px;
   background: var(--bar-bg);
   color: #c0c0c0;
-  font: 400 12px/13px var(--page-font);
+  font: 400 12px/18px var(--page-font);
 }
 
 .panel .layer-actions button:active {
@@ -1082,6 +1125,31 @@ body {
 
 /* --- Block-transform mode ---------------------------------------------------- */
 
+/* Layer-transform mode reuses the block's handles and bar. Its outline is drawn here (the
+   block's is drawn by the renderer), with a stem up to the rotate handle (ROTATE_OFFSET_PX). */
+.layer-transform .block-transform-body {
+  outline: 2px solid #0a84ff;
+}
+
+.layer-transform .block-transform-body::before {
+  content: '';
+  position: absolute;
+  left: calc(50% - 1px);
+  top: -36px;
+  width: 2px;
+  height: 36px;
+  background: #0a84ff;
+}
+
+/* The layer's content while it is being transformed (positioned by a CSS matrix). */
+.layer-transform-preview {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
 .block-transform {
   position: fixed;
   inset: 0;
@@ -1161,9 +1229,43 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 6px 6px 16px;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--bar-bg);
+  font: 400 14px/21px var(--page-font);
+  color: #fff;
   pointer-events: auto;
   white-space: nowrap;
+}
+
+/* The transform bars' contents, from the Figma "Transform layer menu" and "Crop block bar" (nodes 88:1953, 88:1955). */
+.block-transform-bar > span {
+  padding: 0 8px;
+}
+
+.panel.block-transform-bar button {
+  min-height: 34px;
+  min-width: 0;
+  padding: 8px 12px;
+  border-radius: 4px;
+  background: var(--bar-button-bg);
+  color: #c0c0c0;
+  font: 400 12px/18px var(--page-font);
+}
+
+.panel.block-transform-bar button:active {
+  background: #000;
+}
+
+.panel.block-transform-bar button.active {
+  background: #0086ff;
+  font-weight: 600;
+}
+
+.block-transform-divider {
+  width: 1px;
+  height: 31.5px;
+  background: #808082;
 }
 
 /* --- history (Phase 4) ---------------------------------------------------- */

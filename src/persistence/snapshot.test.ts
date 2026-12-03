@@ -50,6 +50,18 @@ describe('snapshot', () => {
     expect(canvasRecord(loaded, hashes, [])).toEqual(record);
   });
 
+  it('saves a layer effect only when one is set', () => {
+    const { store, hashes, doc } = paintedWorkspace();
+    for (const id of doc.layers[0]!.tiles.values()) hashes.set(id, H1);
+    // No effect: no field, so records saved before layers had effects are unchanged.
+    expect('effect' in canvasRecord(doc, hashes, []).layers[0]!).toBe(false);
+    doc.layers[0]!.effect = { kind: 'posterize', levels: 5 };
+    const record = canvasRecord(doc, hashes, []);
+    expect(record.layers[0]!.effect).toEqual({ kind: 'posterize', levels: 5 });
+    const loaded = canvasFromRecord(record, store, hashes, () => {})!;
+    expect(loaded.layers[0]!.effect).toEqual({ kind: 'posterize', levels: 5 });
+  });
+
   it('gives content not in memory one new id per hash, shared between layers', () => {
     const store = new TileStore(64);
     const hashes = new TileHashes(store);

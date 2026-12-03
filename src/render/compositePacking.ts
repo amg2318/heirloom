@@ -1,5 +1,8 @@
 import { ATLAS_PAGE_SIZE, MAX_LAYERS, PAGE_SIDE_TILES, TILES_X, TILE_COUNT, TILE_SIZE, THUMBNAIL_SIZE } from '../config';
 import { BLEND_MODE_IDS } from '../document/blend';
+import { effectUniforms } from '../document/effects';
+import type { Affine } from '../document/inheritedBlock';
+import type { ResampleJob } from '../document/layerTransform';
 import { BLOCK_LOOKUP_WIDTH, BLOCK_PAGES, BLOCK_VEC4S, STAGING_SIZE } from './blockPacking';
 import { slotLocation, tileCoords, type TileKey, type TileSlot } from '../document/tiles';
 import type { CanvasRenderState, MergeJob, Rgba, StrokeStyle } from './renderer';
@@ -48,7 +51,7 @@ export function packLookup(
  *   [1] live stroke rgb, opacity
  *   [2] source count, live stroke source index (-1 = none), stroke mode (0 paint, 1 erase),
  *       render target size (an atlas page, or the staging target for canvases with a block)
- *   [3 + i] source i: opacity, blend mode id, 0, 0
+ *   [3 + i] source i: opacity, blend mode id, effect id (0 = none), posterize levels
  *   [BLOCK_UNIFORM_BASE …] the inherited block (see packBlockUniforms; all zero = no block)
  */
 export const BLOCK_UNIFORM_BASE = 3 + MAX_SOURCES;
@@ -70,7 +73,7 @@ export function packCompositeUniforms(state: CompositeInput, block: Float32Array
     8,
   );
   state.sources.slice(0, MAX_SOURCES).forEach((s, i) => {
-    u.set([s.opacity, BLEND_MODE_IDS[s.blendMode], 0, 0], 12 + i * 4);
+    u.set([s.opacity, BLEND_MODE_IDS[s.blendMode], ...effectUniforms(s.effect)], 12 + i * 4);
   });
   if (block) u.set(block, BLOCK_UNIFORM_BASE * 4);
   return u;
@@ -145,6 +148,26 @@ export function emptyTilesFromReadback(pixels: Uint8Array, rowWidthPx: number, c
 }
 
 /** Shader constants shared by WGSL and GLSL sources. */
+/**
+ * Resample uniforms (layer Transform, Refit, Flip), two vec4s:
+ *   [0] new canvas px → old canvas px: a, b, c, d
+ *   [1] e, f, canvas width, height
+ */
+export function packResampleUniforms(toSource: Affine, canvas: Size): Float32Array {
+  const m = toSource;
+  return new Float32Array([m.a, m.b, m.c, m.d, m.e, m.f, canvas.width, canvas.height]);
+}
+
+/** Resample instances, one vec4 per new tile: its origin x, y in the canvas, 0, 0. */
+export function packResampleInstances(jobs: readonly ResampleJob[]): Float32Array {
+  const data = new Float32Array(jobs.length * 4);
+  jobs.forEach((job, i) => {
+    const { tx, ty } = tileCoords(job.key);
+    data.set([tx * TILE_SIZE, ty * TILE_SIZE, 0, 0], i * 4);
+  });
+  return data;
+}
+
 export const SHADER_CONSTANTS = {
   TILE_SIZE,
   TILES_X,

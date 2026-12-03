@@ -1,5 +1,7 @@
 import type { Size } from './renderCore';
 import type { Dab, MergeJob, Rgba8, StrokeStyle } from './renderer';
+import type { Affine } from '../document/inheritedBlock';
+import type { ResampleJob } from '../document/layerTransform';
 import type { TileKey, TileSlot } from '../document/tiles';
 
 /**
@@ -28,6 +30,12 @@ export type FrameOp =
   | { kind: 'merge'; jobs: MergeJob[]; style: StrokeStyle; canvas: Size }
   /** Zero `zero` slots, then run `copies` in order (resizing a canvas). */
   | { kind: 'copies'; zero: TileSlot[]; copies: TileCopy[] }
+  /**
+   * Write each job's `dst` tile with the layer resampled through `toSource`
+   * (Transform, Refit, Flip; see document/layerTransform). `lookup` maps an
+   * old tile key to its slot + 1 (0 = no tile); it is filled at slot level.
+   */
+  | { kind: 'resample'; jobs: ResampleJob[]; toSource: Affine; canvas: Size; lookup: Uint32Array | null }
   /** Read a slot's pixels back before it is reused (slot level only). */
   | { kind: 'evict'; slot: TileSlot; done: (rgba: Uint8Array) => void }
   /** Write reloaded pixels into a slot (slot level only). */

@@ -3,6 +3,8 @@ import { MAX_LAYERS, TILE_BYTES } from '../config';
 import type { Editor } from './editor';
 import { singleCanvasEditor } from '../workspace/workspace';
 import { TileStore } from './tileStore';
+import { flipAffine, IDENTITY } from './layerTransform';
+import { tileKey } from './tiles';
 
 /** Snapshot of everything undo/redo should restore. */
 function snapshot(e: Editor) {
@@ -212,6 +214,28 @@ describe('layer commands', () => {
     expect(e.store.usedSlots).toBe(3);
     expectNoLeaks(e);
     expect(e.store.usedSlots).toBe(0);
+  });
+
+  it('transform layer: new tiles in one undoable step, old tiles kept by history until dropped', () => {
+    const e = singleCanvasEditor(new TileStore(16), undefined, { width: 1024, height: 1024 });
+    paint(e, [tileKey(0, 0)]);
+    const old = e.activeLayer.tiles.get(tileKey(0, 0))!;
+    let resample = null as ReturnType<Editor['transformLayer']>;
+    expectUndoable(e, () => {
+      resample = e.transformLayer(e.activeLayerId, flipAffine('x', e.doc), 'Flip layer');
+    });
+    // Flipped left–right: the new tile at the far column reads the old one.
+    const job = resample!.jobs.find((j) => j.key === tileKey(3, 0))!;
+    expect(job.sources).toEqual([{ key: tileKey(0, 0), src: old }]);
+    expect(e.activeLayer.tiles.get(tileKey(3, 0))).toBe(job.dst);
+    expect(e.history.undoCount).toBe(2);
+    expectNoLeaks(e);
+  });
+
+  it('transforming an empty layer does nothing', () => {
+    const e = singleCanvasEditor(new TileStore(16));
+    expect(e.transformLayer(e.activeLayerId, IDENTITY, 'Flip layer')!.jobs).toEqual([]);
+    expect(e.history.undoCount).toBe(0);
   });
 
   it('paper colour: undoable, recomposites everything', () => {

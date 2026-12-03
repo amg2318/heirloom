@@ -1,6 +1,8 @@
 import type { Dab } from '../brush/dabs';
 import type { BlendMode, RGB } from '../document/blend';
+import type { Effect } from '../document/effects';
 import type { InheritedBlock } from '../document/inheritedBlock';
+import type { LayerResample } from '../document/layerTransform';
 import type { MergeJob, StrokeMode } from '../document/editor';
 import type { CanvasId } from '../document/paintDocument';
 import type { RetileJob } from '../document/retile';
@@ -33,6 +35,7 @@ export interface RasterSource {
   kind: 'raster';
   opacity: number;
   blendMode: BlendMode;
+  effect: Effect | null;
   tiles: ReadonlyMap<TileKey, TileId>;
 }
 export type CompositeSource = RasterSource;
@@ -220,6 +223,8 @@ export interface Renderer {
   mergeStroke(canvasId: CanvasId, jobs: readonly MergeJob[], style: StrokeStyle): void;
   /** Produce the new tiles of a resized canvas. */
   retile(canvasId: CanvasId, jobs: readonly RetileJob[]): void;
+  /** Produce a layer's new tiles after Transform, Refit or Flip (see document/layerTransform). */
+  resampleLayer(canvasId: CanvasId, resample: LayerResample): void;
 
   /** Run queued work and draw the view. */
   render(view: ViewState): FrameInfo;

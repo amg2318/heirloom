@@ -1,4 +1,4 @@
-import { LAYER_GPU_SLOTS, PINNED_PREVIEW_LEVEL, SLOTS_PER_PAGE, TILE_READBACKS_PER_FRAME, TILE_SIZE, UPLOADS_PER_FRAME } from '../config';
+import { LAYER_GPU_SLOTS, PINNED_PREVIEW_LEVEL, SLOTS_PER_PAGE, TILE_COUNT, TILE_READBACKS_PER_FRAME, TILE_SIZE, UPLOADS_PER_FRAME } from '../config';
 import type { TileStore } from '../document/tileStore';
 import { DirtyTiles, slotLocation, tileCoords, type TileId, type TileKey, type TileSlot } from '../document/tiles';
 import type { CanvasId } from '../document/paintDocument';
@@ -9,6 +9,7 @@ import { FrameQueue, type FrameOp, type Readback, type TileCopy } from './frameQ
 import { levelForZoom, levelTileRect, PyramidPlanner, type DisplayQuad, type DownsampleJob, type FramePlan, type PlannerCanvas } from './pyramid';
 import { blockBounds, blockLevel, blockSourceRect, packBlockLookup, packBlockUniforms, stagingOrigin, STAGING_TILES } from './blockPacking';
 import type { InheritedBlock } from '../document/inheritedBlock';
+import type { LayerResample, ResampleJob } from '../document/layerTransform';
 import { TileResidency, type Eviction } from './residency';
 import { CompressedTileStore, type TileBackingStore } from './tileBackingStore';
 import type { CanvasRenderState, FrameInfo, CompositeTile, Dab, MergeJob, OverlayQuad, OverlayRect, OverlayShape, RendererMemory, RetileJob, StrokeStyle, ViewState } from './renderer';
@@ -455,6 +456,30 @@ export class RenderCore {
     this.invalidate(canvasId, jobs.map((j) => j.key));
   }
 
+  /**
+   * Resample a layer into new tiles, in chunks whose old and new tiles fit
+   * on the GPU together (even with a small budget).
+   */
+  resample(canvasId: CanvasId, resample: LayerResample): void {
+    const budget = Math.max(2, Math.floor(this.residency.capacity / 4));
+    let chunk: ResampleJob[] = [];
+    let reads = new Set<TileId>();
+    const flush = (): void => {
+      if (chunk.length > 0) this.queue.push({ kind: 'resample', jobs: chunk, toSource: resample.toSource, canvas: resample.canvas, lookup: null });
+      chunk = [];
+      reads = new Set();
+    };
+    for (const job of resample.jobs) {
+      const more = job.sources.filter((s) => !reads.has(s.src)).length;
+      if (chunk.length > 0 && reads.size + more + chunk.length + 1 > budget) flush();
+      chunk.push(job);
+      for (const s of job.sources) reads.add(s.src);
+    }
+    flush();
+    for (const j of resample.jobs) this.unwritten.add(j.dst);
+    this.invalidate(canvasId, resample.jobs.map((j) => j.key));
+  }
+
   retile(jobs: readonly RetileJob[]): void {
     for (const op of retileCopies(jobs)) this.queue.push(op);
     for (const j of jobs) this.unwritten.add(j.dst);
@@ -738,6 +763,8 @@ export class RenderCore {
         return item.jobs.flatMap((j) => (j.src === null ? [] : [j.src]));
       case 'copies':
         return item.copies.map((c) => c.src);
+      case 'resample':
+        return item.jobs.flatMap((j) => j.sources.map((s) => s.src));
       case 'empty':
         return item.slots;
       default:
@@ -782,7 +809,7 @@ export class RenderCore {
     // Writes: a slot for every new tile (skipping tiles freed while this waited).
     const evictions: FrameOp[] = [];
     const slotFor = new Map<TileId, TileSlot>();
-    const writes = item.kind === 'merge' ? item.jobs.map((j) => j.dst) : item.zero;
+    const writes = item.kind === 'merge' || item.kind === 'resample' ? item.jobs.map((j) => j.dst) : item.zero;
     for (const id of writes) {
       if (!this.isLive(id)) continue;
       const placed = r.place(id);
@@ -802,6 +829,16 @@ export class RenderCore {
         return dst === undefined ? [] : [{ key: j.key, src: j.src === null ? null : src(j.src), dst }];
       });
       if (jobs.length > 0) ops.push({ ...item, jobs });
+    } else if (item.kind === 'resample') {
+      const lookup = new Uint32Array(TILE_COUNT);
+      const jobs = item.jobs.flatMap((j) => {
+        const dst = slotFor.get(j.dst);
+        if (dst === undefined) return [];
+        const sources = j.sources.map((s) => ({ key: s.key, src: src(s.src) }));
+        for (const s of sources) lookup[s.key] = s.src + 1;
+        return [{ ...j, dst, sources }];
+      });
+      if (jobs.length > 0) ops.push({ ...item, jobs, lookup });
     } else {
       const zero = item.zero.flatMap((id) => (slotFor.has(id) ? [slotFor.get(id)!] : []));
       const copies = item.copies.flatMap((c) => (slotFor.has(c.dst) ? [{ ...c, src: src(c.src), dst: slotFor.get(c.dst)! }] : []));

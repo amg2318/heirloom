@@ -1,6 +1,7 @@
 import { THUMBNAIL_SIZE } from '../config';
 import type { Editor } from '../document/editor';
-import type { BlockBlendMode, Effect, InheritedBlock } from '../document/inheritedBlock';
+import { DEFAULT_POSTERIZE_LEVELS, type Effect } from '../document/effects';
+import type { BlockBlendMode, InheritedBlock } from '../document/inheritedBlock';
 import type { CanvasId, PaintDocument } from '../document/paintDocument';
 import type { Workspace } from '../workspace/workspace';
 import type { BlockTool } from './blockTransformMode';
@@ -8,7 +9,6 @@ import { showFill, visibilityCheckbox } from './formRows';
 import type { Thumbnails } from './thumbnails';
 
 const BLOCK_BLEND_MODES: BlockBlendMode[] = ['normal', 'multiply', 'screen', 'overlay'];
-const DEFAULT_POSTERIZE_LEVELS = 4;
 
 export interface BlockSectionActions {
   /** Select a canvas and bring it into view ("Go to source"). */

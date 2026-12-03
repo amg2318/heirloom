@@ -1,7 +1,7 @@
 import { PaintDocument, RasterLayer } from '../document/paintDocument';
 import { tileCoords, tileKey, type TileId } from '../document/tiles';
 import type { TileStore } from '../document/tileStore';
-import { FORMAT_VERSION, parseTileMapKey, tileMapKey, type CanvasRecord, type PreviewRecord, type TileMap } from '../storage/format';
+import { FORMAT_VERSION, parseTileMapKey, tileMapKey, type CanvasRecord, type LayerRecord, type PreviewRecord, type TileMap } from '../storage/format';
 import type { ObjectHash } from '../storage/objectCodec';
 import type { TileHashes } from './tileHashes';
 
@@ -44,7 +44,10 @@ export function canvasRecord(doc: PaintDocument, hashes: TileHashes, previews: P
         const { tx, ty } = tileCoords(key);
         tiles[tileMapKey(tx, ty)] = hash;
       }
-      return { id: layer.id, name: layer.name, opacity: layer.opacity, visible: layer.visible, blendMode: layer.blendMode, tiles };
+      const record: LayerRecord = { id: layer.id, name: layer.name, opacity: layer.opacity, visible: layer.visible, blendMode: layer.blendMode, tiles };
+      // Written only when set, so a canvas saved before layers had effects keeps an identical record.
+      if (layer.effect) record.effect = layer.effect;
+      return record;
     }),
     inherited: doc.inherited,
     previews,
@@ -75,6 +78,7 @@ export function canvasFromRecord(
     layer.opacity = saved.opacity;
     layer.visible = saved.visible;
     layer.blendMode = saved.blendMode;
+    layer.effect = saved.effect ?? null;
     for (const [mapKey, hash] of Object.entries(saved.tiles)) {
       const adopted = hashes.adopt(hash);
       if (!adopted) {

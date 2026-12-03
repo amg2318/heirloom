@@ -117,6 +117,43 @@ void main() {
   o_color = v_modeCanvas.x > 0.5 ? vec4(0.0, 0.0, 0.0, m) : vec4(v_colorOpacity.rgb * m, m);
 }`;
 
+// --- resample (layer Transform, Refit, Flip; see RESAMPLE_WGSL) --------------------
+
+export const RESAMPLE_VS = `${HEADER}${TO_CLIP}
+layout(location = 0) in vec4 a_origin;   // the new tile's origin x, y in the canvas
+flat out vec4 v_origin;
+void main() {
+  v_origin = a_origin;
+  gl_Position = toClip(quadCorner() * ${C.TILE_SIZE}.0, vec2(${C.TILE_SIZE}.0));
+}`;
+
+export const RESAMPLE_FS = `${HEADER}
+uniform vec4 u_m[2]; // new canvas px → old: a, b, c, d · e, f, canvas width, height
+uniform usampler2D u_lookup;
+${FETCH_SLOT}
+flat in vec4 v_origin;
+out vec4 o_color;
+
+vec4 oldTexel(ivec2 q) {
+  if (q.x < 0 || q.y < 0 || float(q.x) >= u_m[1].z || float(q.y) >= u_m[1].w) return vec4(0.0);
+  ivec2 tile = q / ${C.TILE_SIZE};
+  uint slot1 = texelFetch(u_lookup, ivec2(tile.y * ${C.TILES_X} + tile.x, 0), 0).r;
+  if (slot1 == 0u) return vec4(0.0);
+  return fetchSlot(slot1 - 1u, q - tile * ${C.TILE_SIZE});
+}
+
+void main() {
+  vec2 p = v_origin.xy + gl_FragCoord.xy; // new canvas pixel centre
+  if (p.x >= u_m[1].z || p.y >= u_m[1].w) { o_color = vec4(0.0); return; }
+  vec4 m = u_m[0];
+  vec2 s = vec2(m.x * p.x + m.z * p.y + u_m[1].x, m.y * p.x + m.w * p.y + u_m[1].y) - 0.5;
+  ivec2 q = ivec2(floor(s));
+  vec2 f = s - floor(s);
+  vec4 top = mix(oldTexel(q), oldTexel(q + ivec2(1, 0)), f.x);
+  vec4 bottom = mix(oldTexel(q + ivec2(0, 1)), oldTexel(q + ivec2(1, 1)), f.x);
+  o_color = mix(top, bottom, f.y);
+}`;
+
 // --- compositor (layer tiles → level-0 composite tiles) ---------------------------
 
 export const COMPOSITE_VS = `${HEADER}${TO_CLIP}
@@ -182,18 +219,25 @@ vec4 blockColor(vec2 p) {
   return sampleBlockPage(e0.x - 1u, uv);
 }
 
-vec4 applyEffects(vec4 c) {
-  if (c.a <= 0.0) return c;
+// One effect (document/effects.ts) on a premultiplied colour: id 0 none, 1 grayscale, 2 invert, 3 posterize.
+vec4 applyEffect(vec4 c, float id, float levels) {
+  if (id == 0.0 || c.a <= 0.0) return c;
   vec3 rgb = c.rgb / c.a;
+  if (id == 1.0) rgb = vec3(dot(rgb, vec3(0.2126, 0.7152, 0.0722)));
+  else if (id == 2.0) rgb = 1.0 - rgb;
+  else if (id == 3.0) { float n = max(levels, 2.0) - 1.0; rgb = floor(rgb * n + 0.5) / n; }
+  return vec4(rgb * c.a, c.a);
+}
+
+// The inherited block's effects, in order.
+vec4 applyEffects(vec4 c) {
   int count = int(u_v[${B} + 3].z);
   for (int i = 0; i < 3; i++) {
     if (i >= count) break;
     vec4 e = u_v[${B} + 4 + i];
-    if (e.x == 1.0) rgb = vec3(dot(rgb, vec3(0.2126, 0.7152, 0.0722)));
-    else if (e.x == 2.0) rgb = 1.0 - rgb;
-    else if (e.x == 3.0) { float n = max(e.y, 2.0) - 1.0; rgb = floor(rgb * n + 0.5) / n; }
+    c = applyEffect(c, e.x, e.y);
   }
-  return vec4(rgb * c.a, c.a);
+  return c;
 }
 
 void main() {
@@ -219,8 +263,8 @@ void main() {
       float m = mask * u_v[1].a;
       layer = info.z > 0.5 ? layer * (1.0 - m) : vec4(u_v[1].rgb * m, m) + layer * (1.0 - m);
     }
-    vec4 source = u_v[3 + i];
-    acc = blendOnto(acc, layer * source.x, int(source.y));
+    vec4 source = u_v[3 + i]; // opacity, blend mode, effect id, posterize levels
+    acc = blendOnto(acc, applyEffect(layer, source.z, source.w) * source.x, int(source.y));
   }
   o_color = acc;
 }`;

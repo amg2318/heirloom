@@ -123,17 +123,25 @@ fn blockColor(p: vec2f) -> vec4f {
   return sampleBlockPage(e0.x - 1u, uv);
 }
 
-fn applyEffects(c: vec4f) -> vec4f {
-  if (c.a <= 0.0) { return c; }
+// One effect (document/effects.ts) on a premultiplied colour: id 0 none, 1 grayscale, 2 invert, 3 posterize.
+fn applyEffect(c: vec4f, id: f32, levels: f32) -> vec4f {
+  if (id == 0.0 || c.a <= 0.0) { return c; }
   var rgb = c.rgb / c.a;
+  if (id == 1.0) { rgb = vec3f(dot(rgb, vec3f(0.2126, 0.7152, 0.0722))); }
+  else if (id == 2.0) { rgb = 1.0 - rgb; }
+  else if (id == 3.0) { let n = max(levels, 2.0) - 1.0; rgb = floor(rgb * n + 0.5) / n; }
+  return vec4f(rgb * c.a, c.a);
+}
+
+// The inherited block's effects, in order.
+fn applyEffects(c: vec4f) -> vec4f {
+  var out = c;
   let count = i32(u.v[${C.BLOCK_UNIFORM_BASE} + 3].z);
   for (var i = 0; i < count; i++) {
     let e = u.v[${C.BLOCK_UNIFORM_BASE} + 4 + i];
-    if (e.x == 1.0) { rgb = vec3f(dot(rgb, vec3f(0.2126, 0.7152, 0.0722))); } // grayscale
-    else if (e.x == 2.0) { rgb = 1.0 - rgb; } // invert
-    else if (e.x == 3.0) { let n = max(e.y, 2.0) - 1.0; rgb = floor(rgb * n + 0.5) / n; } // posterize to e.y levels
+    out = applyEffect(out, e.x, e.y);
   }
-  return vec4f(rgb * c.a, c.a);
+  return out;
 }
 `;
 
@@ -220,6 +228,54 @@ fn fs(in: VOut) -> @location(0) vec4f {
 `;
 
 /**
+ * Resample (layer Transform, Refit, Flip): writes one new layer tile into a
+ * tile-sized target, which is then copied into its slot (a layer page can't
+ * be read and drawn to in one pass). Each new pixel is the old layer sampled
+ * bilinearly at the mapped point; old tiles are found by key in \`lookup\`.
+ * Pixels outside the canvas stay transparent. A flip maps texel centres onto
+ * texel centres, so it is exact.
+ */
+export const RESAMPLE_WGSL = /* wgsl */ `
+${TO_CLIP}
+${QUAD}
+struct ResampleUniforms { m: vec4f, t: vec4f }; // a, b, c, d · e, f, canvas width, height
+@group(0) @binding(0) var<uniform> u: ResampleUniforms;
+@group(0) @binding(1) var lookup: texture_2d<u32>;
+${layerPages(2)}
+
+struct VOut { @builtin(position) position: vec4f, @location(0) @interpolate(flat) origin: vec4f };
+
+@vertex
+fn vs(@builtin(vertex_index) vi: u32, @location(0) origin: vec4f) -> VOut {
+  var out: VOut;
+  out.position = toClip(quad(vi) * ${C.TILE_SIZE}.0, vec2f(${C.TILE_SIZE}.0));
+  out.origin = origin;
+  return out;
+}
+
+// One pixel of the old layer (transparent outside the canvas or where there is no tile).
+fn oldTexel(q: vec2i) -> vec4f {
+  if (q.x < 0 || q.y < 0 || f32(q.x) >= u.t.z || f32(q.y) >= u.t.w) { return vec4f(0.0); }
+  let tile = q / ${C.TILE_SIZE};
+  let slot1 = textureLoad(lookup, vec2i(tile.y * ${C.TILES_X} + tile.x, 0), 0).r;
+  if (slot1 == 0u) { return vec4f(0.0); }
+  return fetchSlot(slot1 - 1u, q - tile * ${C.TILE_SIZE});
+}
+
+@fragment
+fn fs(in: VOut) -> @location(0) vec4f {
+  let p = in.origin.xy + in.position.xy; // new canvas pixel centre
+  if (p.x >= u.t.z || p.y >= u.t.w) { return vec4f(0.0); }
+  let s = vec2f(u.m.x * p.x + u.m.z * p.y + u.t.x, u.m.y * p.x + u.m.w * p.y + u.t.y) - 0.5;
+  let q = vec2i(floor(s));
+  let f = s - floor(s);
+  let top = mix(oldTexel(q), oldTexel(q + vec2i(1, 0)), f.x);
+  let bottom = mix(oldTexel(q + vec2i(0, 1)), oldTexel(q + vec2i(1, 1)), f.x);
+  return mix(top, bottom, f.y);
+}
+`;
+
+/**
  * Compositor: writes level-0 composite tiles of one canvas into a level-0
  * page. For each pixel, start from the paper colour and blend every source
  * bottom to top; raster sources find their tile slot in the canvas's lookup
@@ -281,8 +337,8 @@ fn fs(in: VOut) -> @location(0) vec4f {
       if (info.z > 0.5) { layer = layer * (1.0 - m); }
       else { layer = vec4f(u.v[1].rgb * m, m) + layer * (1.0 - m); }
     }
-    let source = u.v[3 + i];
-    acc = blendOnto(acc, layer * source.x, i32(source.y));
+    let source = u.v[3 + i]; // opacity, blend mode, effect id, posterize levels
+    acc = blendOnto(acc, applyEffect(layer, source.z, source.w) * source.x, i32(source.y));
   }
   return acc;
 }

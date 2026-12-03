@@ -1,6 +1,7 @@
 import { CANVAS_HEIGHT, CANVAS_WIDTH } from '../config';
 import type { Placement } from '../workspace/coords';
 import type { BlendMode, RGB } from './blend';
+import type { Effect } from './effects';
 import type { InheritedBlock } from './inheritedBlock';
 import type { TileKey, TileSlot } from './tiles';
 import type { TileStore } from './tileStore';
@@ -13,6 +14,8 @@ export interface LayerProps {
   opacity: number;
   visible: boolean;
   blendMode: BlendMode;
+  /** A colour effect applied when compositing (null = none). */
+  effect: Effect | null;
 }
 
 /**
@@ -26,6 +29,7 @@ export class RasterLayer implements LayerProps {
   opacity = 1;
   visible = true;
   blendMode: BlendMode = 'normal';
+  effect: Effect | null = null;
 
   constructor(
     readonly id: LayerId,
@@ -33,7 +37,7 @@ export class RasterLayer implements LayerProps {
   ) {}
 
   props(): LayerProps {
-    return { opacity: this.opacity, visible: this.visible, blendMode: this.blendMode };
+    return { opacity: this.opacity, visible: this.visible, blendMode: this.blendMode, effect: this.effect };
   }
 }
 

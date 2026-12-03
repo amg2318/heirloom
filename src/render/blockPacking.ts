@@ -5,10 +5,10 @@ import {
   sourceToInheritor,
   transformRect,
   type BlockBlendMode,
-  type Effect,
   type InheritedBlock,
   type Size,
 } from '../document/inheritedBlock';
+import { effectUniforms } from '../document/effects';
 import { intersect, type Rect } from '../workspace/coords';
 import { levelSpan, PYRAMID_LEVELS } from './pyramid';
 import type { CompositeTile } from './renderer';
@@ -28,7 +28,6 @@ export const MAX_EFFECTS = 3;
 export const BLOCK_LOOKUP_WIDTH = TILE_COUNT * 2;
 
 export const BLOCK_BLEND_IDS: Record<BlockBlendMode, number> = { normal: 0, multiply: 1, screen: 2, overlay: 3 };
-const EFFECT_IDS: Record<Effect['kind'], number> = { grayscale: 1, invert: 2, posterize: 3 };
 
 /**
  * The source pyramid level whose resolution matches the block on the
@@ -75,7 +74,7 @@ export function packBlockUniforms(block: InheritedBlock, sourceSize: Size, level
   u.set([m.a, m.b, m.c, m.d, m.e, m.f, levelSpan(level), 1], 0);
   u.set([crop.x, crop.y, crop.x + crop.width, crop.y + crop.height], 8);
   u.set([block.opacity, BLOCK_BLEND_IDS[block.blendMode], effects.length, 0], 12);
-  effects.forEach((e, i) => u.set([EFFECT_IDS[e.kind], e.kind === 'posterize' ? e.levels : 0, 0, 0], 16 + i * 4));
+  effects.forEach((e, i) => u.set([...effectUniforms(e), 0, 0], 16 + i * 4));
   return u;
 }
 

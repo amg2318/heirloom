@@ -47,7 +47,8 @@ type Drag =
  *  - drag an edge or corner to crop: those sides follow the pointer, up to
  *    the source's edges (shown faintly); the content stays where it is.
  *
- * Each drag is one undo step. Done (or Escape / Enter) leaves the mode.
+ * Each drag is one undo step. Done (or Enter) leaves the mode; Cancel (or
+ * Escape) first puts the block's crop and placement back as they were.
  */
 export class BlockTransformMode {
   /** The handles, drawn over the canvases (below the panels). */
@@ -64,11 +65,12 @@ export class BlockTransformMode {
   private readonly corners = [0, 1, 2, 3].map(() => handle('corner', 'Drag to scale'));
   private readonly rotator = handle('rotate', 'Drag to rotate');
   private readonly cropHandles = CROP_HANDLES.map((h) => handle(`crop ${h.u === 0 ? 'edge-v' : h.v === 0 ? 'edge-u' : 'corner'}`, 'Drag to crop'));
-  private readonly title = span('Transform block');
   private readonly transformButton = button('Transform', () => this.setTool('transform'));
   private readonly cropButton = button('Crop', () => this.setTool('crop'));
   private readonly resetCropButton = button('Reset crop', () => this.resetCrop());
   private drag: Drag | null = null;
+  /** The block's crop and placement when the mode started, for Cancel. */
+  private entry: Pick<InheritedBlock, 'crop' | 'placement'> | null = null;
   /** Distinguishes successive drags, so each one merges into its own undo step. */
   private dragCount = 0;
 
@@ -79,12 +81,14 @@ export class BlockTransformMode {
     this.body.title = 'Drag to move';
     this.bar.className = 'block-transform-bar panel';
     this.bar.append(
-      this.title,
-      this.transformButton,
+      span('Edit block'),
       this.cropButton,
+      this.transformButton,
+      divider(),
       button('Flip H', () => this.flip('flipX')),
       button('Flip V', () => this.flip('flipY')),
       this.resetCropButton,
+      button('Cancel', () => this.cancel()),
       button('Done', () => this.stop()),
     );
     this.bar.hidden = true;
@@ -94,7 +98,9 @@ export class BlockTransformMode {
     this.listen(this.rotator, 'rotate');
     this.cropHandles.forEach((el, i) => this.listen(el, 'crop', CROP_HANDLES[i]));
     window.addEventListener('keydown', (e) => {
-      if (this.target !== null && (e.key === 'Escape' || e.key === 'Enter')) this.stop();
+      if (this.target === null) return;
+      if (e.key === 'Escape') this.cancel();
+      else if (e.key === 'Enter') this.stop();
     });
   }
 
@@ -118,7 +124,9 @@ export class BlockTransformMode {
   }
 
   start(canvasId: CanvasId, tool: BlockTool = 'transform'): void {
-    if (!this.host.workspace.canvas(canvasId).inherited) return;
+    const block = this.host.workspace.canvas(canvasId).inherited;
+    if (!block) return;
+    if (this.target !== canvasId) this.entry = { crop: block.crop, placement: block.placement };
     this.target = canvasId;
     this.setTool(tool);
   }
@@ -126,7 +134,6 @@ export class BlockTransformMode {
   setTool(tool: BlockTool): void {
     this.currentTool = tool;
     this.drag = null;
-    this.title.textContent = tool === 'crop' ? 'Crop block' : 'Transform block';
     this.transformButton.classList.toggle('active', tool === 'transform');
     this.cropButton.classList.toggle('active', tool === 'crop');
     this.resetCropButton.hidden = tool !== 'crop';
@@ -135,9 +142,20 @@ export class BlockTransformMode {
     this.host.modeChanged();
   }
 
+  /** Put the block's crop and placement back as they were when the mode started (one undo step), and leave. */
+  cancel(): void {
+    const block = this.state()?.block;
+    const entry = this.entry;
+    if (block && entry && this.target !== null && (block.crop !== entry.crop || block.placement !== entry.placement)) {
+      this.host.workspace.setBlock(this.target, { crop: entry.crop, placement: entry.placement }, 'Cancel block edit');
+    }
+    this.stop();
+  }
+
   stop(): void {
     if (this.target === null) return;
     this.target = null;
+    this.entry = null;
     this.drag = null;
     this.host.requestFrame();
     this.host.modeChanged();
@@ -297,6 +315,13 @@ function handle(kind: string, title: string): HTMLDivElement {
   el.className = `block-transform-handle ${kind}`;
   el.title = title;
   el.setAttribute('aria-label', title);
+  return el;
+}
+
+/** The thin line between the tool switch and the other buttons. */
+function divider(): HTMLDivElement {
+  const el = document.createElement('div');
+  el.className = 'block-transform-divider';
   return el;
 }
 

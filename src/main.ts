@@ -11,7 +11,9 @@ import type { Editor } from './document/editor';
 import type { Anchor } from './document/retile';
 import { hitTest, union, visibleWorkspaceRect } from './workspace/coords';
 import { Workspace } from './workspace/workspace';
-import type { PaintDocument } from './document/paintDocument';
+import type { Affine } from './document/inheritedBlock';
+import { contentBounds, fitAffine } from './document/layerTransform';
+import type { LayerId, PaintDocument } from './document/paintDocument';
 import { ProjectSession } from './persistence/projectSession';
 import { renderWorkspaceThumbnail } from './persistence/workspaceThumbnail';
 import { createStorageWorker, workerClient } from './storage/client';
@@ -40,6 +42,7 @@ import { HIGHLIGHT, selectionOutline } from './ui/selectionOutline';
 import { ArrowControls } from './ui/arrowControls';
 import { depthWarning } from './ui/arrows';
 import { BlockTransformMode } from './ui/blockTransformMode';
+import { LayerTransformMode } from './ui/layerTransformMode';
 import type { OverlayShape } from './render/renderer';
 import { UNDO_FEEDBACK_MS, UndoIndicator, edgeIndicator } from './ui/undoIndicator';
 import type { Change } from './history/command';
@@ -151,6 +154,7 @@ async function main(): Promise<void> {
     labels.update(workspace.canvases, workspace.activeCanvasId, view, cssWidth, cssHeight);
     arrowControls.update(view, cssWidth, cssHeight);
     blockTransform.update(view);
+    layerTransform.update(view);
     if (info.moreWork) requestFrame();
   }
 
@@ -262,6 +266,31 @@ async function main(): Promise<void> {
     zoomToCanvas(workspace.createCanvas(size, at).id);
   }
 
+  /** Move the active canvas's layer by `m` (destructive: the layer is resampled into new tiles). */
+  function placeLayer(layerId: LayerId, m: Affine, label: string): void {
+    const editor = active();
+    if (!editor) return;
+    const resample = editor.transformLayer(layerId, m, label);
+    if (resample === null) showBanner('Not enough tile memory to transform this layer.');
+    else renderer.resampleLayer(editor.doc.id, resample);
+  }
+
+  /**
+   * "Refit": scale the layer's content to fit the canvas, centred. The
+   * content's exact bounds need its pixels, read back from the GPU first; if
+   * the layer changes meanwhile, nothing happens (tap Refit again).
+   */
+  async function refitLayer(layerId: LayerId): Promise<void> {
+    const editor = active();
+    if (!editor) return;
+    const tiles = [...editor.doc.layer(layerId).tiles];
+    const pixels = await renderer.readLayerTiles(tiles.map(([, id]) => id));
+    const now = editor.doc.hasLayer(layerId) ? editor.doc.layer(layerId).tiles : null;
+    if (active() !== editor || !now || now.size !== tiles.length || tiles.some(([k, id]) => now.get(k) !== id)) return;
+    const bounds = contentBounds(tiles.map(([key], i) => [key, pixels[i] ?? null]));
+    if (bounds) placeLayer(layerId, fitAffine(bounds, editor.doc), 'Refit layer');
+  }
+
   function resizeCanvas(id: string, size: { width: number; height: number }, anchor: Anchor): void {
     const jobs = workspace.resizeCanvas(id, size, anchor);
     if (jobs === null) showBanner('Not enough tile memory to resize this canvas.');
@@ -272,8 +301,11 @@ async function main(): Promise<void> {
 
   let liveStroke: ActiveStroke | null = null;
   function updateCompositeState(): void {
+    const hidden = layerTransform.hiddenLayer;
     renderer.setCanvases(
-      workspace.canvases.map((doc) => buildCanvasState(doc, liveStroke?.canvasId === doc.id ? liveStroke : null)),
+      workspace.canvases.map((doc) =>
+        buildCanvasState(doc, liveStroke?.canvasId === doc.id ? liveStroke : null, hidden?.canvasId === doc.id ? hidden.layerId : null),
+      ),
     );
     requestFrame();
   }
@@ -295,6 +327,23 @@ async function main(): Promise<void> {
     getView: () => view,
     requestFrame: () => requestFrame(),
     modeChanged: () => refreshUi(),
+  });
+  /** The canvas whose layer is out of the composite for a transform preview (recomposited when that changes). */
+  let previewCanvas: string | null = null;
+  const layerTransform = new LayerTransformMode({
+    workspace,
+    renderer,
+    getView: () => view,
+    requestFrame: () => requestFrame(),
+    modeChanged: () => {
+      const now = layerTransform.hiddenLayer?.canvasId ?? null;
+      updateCompositeState();
+      for (const id of new Set([previewCanvas, now])) if (id && workspace.hasCanvas(id)) renderer.invalidateTiles(id, 'all');
+      previewCanvas = now;
+      refreshUi();
+    },
+    placeLayer,
+    notify: (message) => showBanner(message),
   });
   const arrowControls = new ArrowControls({ workspace, getView: () => view, requestFrame: () => requestFrame() });
   workspace.onChange((change) => {
@@ -393,7 +442,7 @@ async function main(): Promise<void> {
       if (phase === 'end') tools.returnFromEyedropper();
     },
     // Strokes are off in block-transform mode: presses then pan, as on empty space.
-    canDrawAt: (p) => !blockTransform.active && hitTest(workspace.canvases, p) !== null,
+    canDrawAt: (p) => !blockTransform.active && !layerTransform.active && hitTest(workspace.canvases, p) !== null,
     emptySpacePress: (p) => arrowControls.pressAt(p),
     tap(fingers) {
       if (fingers === 2) undo();
@@ -554,6 +603,7 @@ async function main(): Promise<void> {
 
   const selectTool = (tool: Tool): void => {
     blockTransform.stop(); // choosing a tool means "I want to draw again"
+    layerTransform.done();
     tools.setTool(tool);
   };
   const picker = new ColorPicker((color) => tools.setColor(color));
@@ -564,8 +614,21 @@ async function main(): Promise<void> {
       workspace.setActiveCanvas(id);
       zoomToCanvas(id);
     },
-    editBlock: (id, tool) => blockTransform.toggle(id, tool),
+    editBlock: (id, tool) => {
+      layerTransform.done();
+      blockTransform.toggle(id, tool);
+    },
     blockTool: (id) => (blockTransform.canvasId === id ? blockTransform.tool : null),
+  }, {
+    placeLayer,
+    refitLayer: (id) => void refitLayer(id),
+    toggleTransform: (id) => {
+      const canvasId = workspace.activeCanvasId;
+      if (!canvasId) return;
+      blockTransform.stop();
+      void layerTransform.toggle(canvasId, id);
+    },
+    transformingLayer: () => layerTransform.hiddenLayer?.layerId ?? null,
   });
   thumbnails.onUpdated = () => layersPanel.update(); // the block row's thumbnail is built from layer thumbnails
   const canvasPanel = new CanvasPanel(() => workspace.canvases, () => workspace.activeCanvasId, {
@@ -743,6 +806,7 @@ async function main(): Promise<void> {
     for (const p of sidePanels()) p.setVisible(false);
     picker.close();
     blockTransform.stop();
+    layerTransform.done();
     projectsPage.setVisible(true);
     // Save the open project now, so its card shows the latest state (the page shows the last save).
     if (project.project && !project.readOnly) void project.saveNow().then(() => projectsPage.refresh(), () => undefined);
@@ -932,7 +996,7 @@ async function main(): Promise<void> {
     );
   }
 
-  ui.append(undoIndicator.element, labels.element, arrowControls.element, blockTransform.element, topBar.element, toolRail.element, picker.element, brushPanel.element, settingsPanel.element, exportMenu.element, layersPanel.element, canvasPanel.element, historyPanel.element, projectsPage.element, hud.element, loupe.element, banner, blockTransform.bar);
+  ui.append(undoIndicator.element, labels.element, arrowControls.element, blockTransform.element, layerTransform.element, topBar.element, toolRail.element, picker.element, brushPanel.element, settingsPanel.element, exportMenu.element, layersPanel.element, canvasPanel.element, historyPanel.element, projectsPage.element, hud.element, loupe.element, banner, blockTransform.bar, layerTransform.bar);
   refreshUi();
 
   installShortcuts({
