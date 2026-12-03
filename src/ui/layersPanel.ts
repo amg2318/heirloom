@@ -15,6 +15,8 @@ import type { Thumbnails } from './thumbnails';
 export interface LayerActions {
   /** Move a layer's pixels by `m` (canvas px → canvas px) as one undo step. */
   placeLayer(id: LayerId, m: Affine, label: string): void;
+  /** Scale and centre the layer's content to fit the canvas (asynchronous: reads the pixels first). */
+  refitLayer(id: LayerId): void;
 }
 
 const BLEND_MODES: { mode: BlendMode; label: string }[] = [
@@ -237,8 +239,8 @@ export class LayersPanel {
     const flip = (axis: 'x' | 'y'): void =>
       this.layerActions.placeLayer(layer.id, flipAffine(axis, editor.doc), axis === 'x' ? 'Flip layer horizontally' : 'Flip layer vertically');
     const transform = button('Transform', () => {}, 'Move, scale and rotate the layer on the canvas');
-    const refit = button('Refit', () => {}, 'Fit the layer’s content inside the canvas');
-    transform.disabled = refit.disabled = true; // built in the next steps
+    const refit = button('Refit', () => this.layerActions.refitLayer(layer.id), 'Fit the layer’s content inside the canvas');
+    transform.disabled = true; // built in the next step
     const placement = buttonGrid(
       transform,
       refit,

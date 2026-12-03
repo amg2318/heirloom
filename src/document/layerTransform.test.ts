@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyAffine, type Affine } from './inheritedBlock';
-import { flipAffine, IDENTITY, planResample } from './layerTransform';
+import { TILE_SIZE } from '../config';
+import { contentBounds, fitAffine, flipAffine, IDENTITY, planResample } from './layerTransform';
 import { tileKey } from './tiles';
 
 const canvas = { width: 1024, height: 512 }; // 4 × 2 tiles of 256
@@ -10,6 +11,40 @@ describe('flipAffine', () => {
     // Pixel 0's centre (0.5) lands on the last pixel's centre (1023.5).
     expect(applyAffine(flipAffine('x', canvas), 0.5, 10.5)).toEqual({ x: 1023.5, y: 10.5 });
     expect(applyAffine(flipAffine('y', canvas), 10.5, 0.5)).toEqual({ x: 10.5, y: 511.5 });
+  });
+});
+
+describe('contentBounds', () => {
+  /** A transparent tile with the given tile-local pixels covered. */
+  function tile(...pixels: [number, number][]): Uint8Array {
+    const rgba = new Uint8Array(TILE_SIZE * TILE_SIZE * 4);
+    for (const [x, y] of pixels) rgba[(y * TILE_SIZE + x) * 4 + 3] = 1;
+    return rgba;
+  }
+
+  it('spans the covered pixels across tiles, in canvas pixels', () => {
+    const bounds = contentBounds([
+      [tileKey(0, 0), tile([10, 20])],
+      [tileKey(1, 1), tile([5, 7])],
+      [tileKey(2, 0), null],
+    ]);
+    expect(bounds).toEqual({ x: 10, y: 20, width: 256 + 5 - 10 + 1, height: 256 + 7 - 20 + 1 });
+  });
+
+  it('is null for an empty layer', () => {
+    expect(contentBounds([[tileKey(0, 0), tile()]])).toBeNull();
+  });
+});
+
+describe('fitAffine', () => {
+  it('scales content up to fit, centred', () => {
+    const m = fitAffine({ x: 0, y: 0, width: 100, height: 50 }, canvas); // 1024 × 512
+    expect(m.a).toBe(10.24);
+    expect(applyAffine(m, 50, 25)).toEqual({ x: 512, y: 256 });
+  });
+
+  it('only moves content that already fits at 1:1, by whole pixels', () => {
+    expect(fitAffine({ x: 3, y: 0, width: 1024, height: 100 }, canvas)).toEqual({ a: 1, b: 0, c: 0, d: 1, e: -3, f: 206 });
   });
 });
 

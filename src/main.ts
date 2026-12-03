@@ -12,6 +12,7 @@ import type { Anchor } from './document/retile';
 import { hitTest, union, visibleWorkspaceRect } from './workspace/coords';
 import { Workspace } from './workspace/workspace';
 import type { Affine } from './document/inheritedBlock';
+import { contentBounds, fitAffine } from './document/layerTransform';
 import type { LayerId, PaintDocument } from './document/paintDocument';
 import { ProjectSession } from './persistence/projectSession';
 import { renderWorkspaceThumbnail } from './persistence/workspaceThumbnail';
@@ -270,6 +271,22 @@ async function main(): Promise<void> {
     const resample = editor.transformLayer(layerId, m, label);
     if (resample === null) showBanner('Not enough tile memory to transform this layer.');
     else renderer.resampleLayer(editor.doc.id, resample);
+  }
+
+  /**
+   * "Refit": scale the layer's content to fit the canvas, centred. The
+   * content's exact bounds need its pixels, read back from the GPU first; if
+   * the layer changes meanwhile, nothing happens (tap Refit again).
+   */
+  async function refitLayer(layerId: LayerId): Promise<void> {
+    const editor = active();
+    if (!editor) return;
+    const tiles = [...editor.doc.layer(layerId).tiles];
+    const pixels = await renderer.readLayerTiles(tiles.map(([, id]) => id));
+    const now = editor.doc.hasLayer(layerId) ? editor.doc.layer(layerId).tiles : null;
+    if (active() !== editor || !now || now.size !== tiles.length || tiles.some(([k, id]) => now.get(k) !== id)) return;
+    const bounds = contentBounds(tiles.map(([key], i) => [key, pixels[i] ?? null]));
+    if (bounds) placeLayer(layerId, fitAffine(bounds, editor.doc), 'Refit layer');
   }
 
   function resizeCanvas(id: string, size: { width: number; height: number }, anchor: Anchor): void {
@@ -576,7 +593,7 @@ async function main(): Promise<void> {
     },
     editBlock: (id, tool) => blockTransform.toggle(id, tool),
     blockTool: (id) => (blockTransform.canvasId === id ? blockTransform.tool : null),
-  }, { placeLayer });
+  }, { placeLayer, refitLayer: (id) => void refitLayer(id) });
   thumbnails.onUpdated = () => layersPanel.update(); // the block row's thumbnail is built from layer thumbnails
   const canvasPanel = new CanvasPanel(() => workspace.canvases, () => workspace.activeCanvasId, {
     create: createCanvas,

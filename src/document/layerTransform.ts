@@ -22,6 +22,46 @@ export function flipAffine(axis: 'x' | 'y', canvas: Size): Affine {
   return axis === 'x' ? { a: -1, b: 0, c: 0, d: 1, e: canvas.width, f: 0 } : { a: 1, b: 0, c: 0, d: -1, e: 0, f: canvas.height };
 }
 
+/**
+ * The smallest rectangle (canvas px) holding every pixel with any coverage,
+ * from tiles read back as premultiplied RGBA (null = no pixels), or null if
+ * the layer is empty.
+ */
+export function contentBounds(tiles: Iterable<[TileKey, Uint8Array | null]>): Rect | null {
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  for (const [key, rgba] of tiles) {
+    if (!rgba) continue;
+    const { tx, ty } = tileCoords(key);
+    for (let y = 0; y < TILE_SIZE; y++) {
+      for (let x = 0; x < TILE_SIZE; x++) {
+        if (rgba[(y * TILE_SIZE + x) * 4 + 3] === 0) continue;
+        const cx = tx * TILE_SIZE + x;
+        const cy = ty * TILE_SIZE + y;
+        if (cx < x0) x0 = cx;
+        if (cx > x1) x1 = cx;
+        if (cy < y0) y0 = cy;
+        if (cy > y1) y1 = cy;
+      }
+    }
+  }
+  return x1 < x0 ? null : { x: x0, y: y0, width: x1 - x0 + 1, height: y1 - y0 + 1 };
+}
+
+/**
+ * "Refit": scale `bounds` (the layer's content) to fit inside the canvas,
+ * keeping its aspect ratio, and centre it. The move is rounded to whole
+ * pixels, so content that already fits at 1:1 is only shifted (exact).
+ */
+export function fitAffine(bounds: Rect, canvas: Size): Affine {
+  const s = Math.min(canvas.width / bounds.width, canvas.height / bounds.height);
+  const e = Math.round(canvas.width / 2 - s * (bounds.x + bounds.width / 2));
+  const f = Math.round(canvas.height / 2 - s * (bounds.y + bounds.height / 2));
+  return { a: s, b: 0, c: 0, d: s, e, f };
+}
+
 /** A new tile and the old tiles (by key) its pixels are sampled from. */
 export interface ResamplePlanTile {
   key: TileKey;
