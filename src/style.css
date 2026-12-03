@@ -1880,27 +1880,66 @@ body {
 }
 
 .history.menu .version-meta {
-  color: #c0c0c0;
+  color: #b9b9b9;
   font: 400 12px/18px var(--page-font);
 }
 
+/* A version card: 249 × 93 — thumbnail, when it was saved and how. */
 .history.menu .version-summary {
+  align-items: flex-start;
   gap: 13px;
-  min-height: 84px;
-  padding: 0 13px;
+  min-height: 0;
+  padding: 16px;
 }
 
 .history.menu .version-summary img {
+  width: 65px;
+  height: 56px;
   border-radius: 4px;
   background: var(--bar-bg);
 }
 
 .history.menu .version-name {
-  font-size: 14px;
+  font: 400 14px/21px var(--page-font);
 }
 
+/* The open card: Notes, then Restore and Pin side by side, then Delete (16 px between sections). */
 .history.menu .version-details {
-  padding: 0 13px 13px;
+  gap: 16px;
+  padding: 0 15px 16px 16px;
+}
+
+.history.menu .version-notes {
+  display: grid;
+  gap: 8px;
+  color: #fff;
+  font: 400 12px/18px var(--page-font);
+}
+
+.history.menu .version-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.history.menu .version-details button {
+  min-height: 34px;
+  padding: 8px 12px;
+}
+
+.history.menu .version-details .version-delete {
+  margin-top: -8px; /* 8 px under Restore and Pin */
+}
+
+.history.menu .version-details button.danger {
+  background: #b3261e;
+  color: #fff;
+}
+
+.history.menu header button {
+  width: 57px;
+  min-height: 34px;
+  padding: 8px;
 }
 
 .history-empty {

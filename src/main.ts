@@ -761,7 +761,7 @@ async function main(): Promise<void> {
         const kept = before ? `Your previous state is kept as “${before.name}”.` : 'Your previous state was already a version.';
         showBanner(`Restored “${v.name}”. ${kept} Undo history was cleared.`);
       }, reportVersionError),
-    rename: (v, name) => void project.renameVersion(v.id, name).catch(reportVersionError),
+    setNote: (v, note) => void project.setVersionNote(v.id, note).catch(reportVersionError),
     pin: (v, pinned) => void project.pinVersion(v.id, pinned).catch(reportVersionError),
     remove: (v) => void project.deleteVersion(v.id).then(() => showBanner(`Deleted “${v.name}”.`), reportVersionError),
     thumbnail: (v) => project.versionThumbnail(v),
