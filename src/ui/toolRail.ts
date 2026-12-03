@@ -14,6 +14,8 @@ import { logScale, VerticalSlider } from './verticalSlider';
 
 export interface ToolRailActions {
   selectTool(tool: Tool): void;
+  /** The Brush button: open or close the Brushes menu (which also picks the paint bucket). */
+  toggleBrushes(): void;
   toggleColorPicker(): void;
   /** The brush or eraser size/opacity was dragged: the settings object was already changed. */
   settingsChanged(): void;
@@ -23,7 +25,7 @@ export interface ToolRailActions {
 }
 
 const TOOLS: { tool: Tool; icon: string; label: string }[] = [
-  { tool: 'brush', icon: brushIcon, label: 'Brush (B)' },
+  { tool: 'brush', icon: brushIcon, label: 'Brushes (B; paint bucket G)' },
   { tool: 'eraser', icon: eraserIcon, label: 'Eraser (E)' },
   { tool: 'eyedropper', icon: pickerIcon, label: 'Picker (I)' },
 ];
@@ -52,7 +54,7 @@ export class ToolRail {
     this.element.className = 'tool-rail';
 
     for (const { tool, icon, label } of TOOLS) {
-      const b = iconButton(icon, label, () => actions.selectTool(tool));
+      const b = iconButton(icon, label, () => (tool === 'brush' ? actions.toggleBrushes() : actions.selectTool(tool)));
       this.toolButtons.set(tool, b);
       this.element.append(b);
     }
@@ -108,7 +110,9 @@ export class ToolRail {
   }
 
   update(state: { tool: Tool; color: RGB; settings: BrushSettings; canUndo: boolean; canRedo: boolean }): void {
-    for (const [tool, b] of this.toolButtons) b.classList.toggle('active', tool === state.tool);
+    // The Brush button stands for every brush and the paint bucket.
+    const shown = state.tool === 'fill' ? 'brush' : state.tool;
+    for (const [tool, b] of this.toolButtons) b.classList.toggle('active', tool === shown);
     this.swatch.style.background = rgbToHex(state.color);
     this.settings = state.settings;
     this.size.setValue(state.settings.diameter);

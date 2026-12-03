@@ -101,7 +101,7 @@ describe('scatterDabs', () => {
     expect(dots).toHaveLength(10); // 5 per 10 px of radius
     for (const d of dots) {
       expect(Math.hypot(d.x - dab.x, d.y - dab.y)).toBeLessThanOrEqual(dab.radius);
-      expect(d.radius).toBeLessThan(2);
+      expect(d.radius).toBeLessThanOrEqual(2);
     }
     expect(scatterDabs([{ ...dab, opacity: 0.5 }], 5)).toHaveLength(5);
   });

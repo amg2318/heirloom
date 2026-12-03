@@ -96,7 +96,7 @@ export class DabInterpolator {
 }
 
 /** Spray dot radius range (canvas px). */
-const DOT_RADIUS = { min: 0.6, max: 1.6 };
+const DOT_RADIUS = { min: 0.8, max: 2 };
 
 /**
  * Spray: replace each dab by tiny dots scattered over its disc, `scatter`

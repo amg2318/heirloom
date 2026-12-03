@@ -49,6 +49,8 @@ import type { Change } from './history/command';
 import { snapPosition } from './workspace/snap';
 import { Thumbnails } from './ui/thumbnails';
 import { BrushPanel } from './ui/brushPanel';
+import { BrushMenu } from './ui/brushMenu';
+import { BRUSH_PRESETS } from './brush/brushPresets';
 import { ExportMenu } from './ui/exportMenu';
 import { SettingsPanel } from './ui/settingsPanel';
 import { ToolRail } from './ui/toolRail';
@@ -559,7 +561,7 @@ async function main(): Promise<void> {
 
   const brushPanel = new BrushPanel(
     () => tools.editableSettings,
-    () => (tools.paintingTool === 'eraser' ? 'Eraser' : 'Brush'),
+    () => (tools.paintingTool === 'eraser' ? 'Eraser' : BRUSH_PRESETS[tools.brushId].name),
   );
   const settingsPanel = new SettingsPanel(
     input.fingers,
@@ -606,6 +608,14 @@ async function main(): Promise<void> {
     layerTransform.done();
     tools.setTool(tool);
   };
+  const brushMenu = new BrushMenu((choice) => {
+    if (choice === 'bucket') {
+      selectTool('fill');
+    } else {
+      selectTool('brush');
+      tools.selectBrush(choice);
+    }
+  });
   const picker = new ColorPicker((color) => tools.setColor(color));
   picker.setColor(tools.brush.color);
   const layersPanel = new LayersPanel(active, thumbnails, {
@@ -667,6 +677,7 @@ async function main(): Promise<void> {
     settingsPanel,
     exportMenu,
     brushPanel,
+    brushMenu,
   ];
   function togglePanel(panel: { visible: boolean; setVisible(v: boolean): void }): void {
     const show = !panel.visible;
@@ -888,8 +899,14 @@ async function main(): Promise<void> {
   const toolRail = new ToolRail({
     selectTool,
     toggleColorPicker: () => {
-      brushPanel.setVisible(false); // both open beside the rail
+      brushPanel.setVisible(false); // all open beside the rail
+      brushMenu.setVisible(false);
       picker.toggle();
+    },
+    toggleBrushes: () => {
+      picker.close();
+      if (tools.current !== 'brush' && tools.current !== 'fill') selectTool('brush');
+      togglePanel(brushMenu);
     },
     settingsChanged: () => brushPanel.refresh(),
     toggleBrushSettings: () => {
@@ -914,6 +931,7 @@ async function main(): Promise<void> {
     canvasPanel.update();
     picker.setRecentColors(tools.recentColors);
     brushPanel.refresh();
+    brushMenu.update(tools.current === 'fill' ? 'bucket' : tools.brushId);
   }
   tools.onChange(refreshUi);
   input.fingers.onChange(refreshUi);
@@ -996,7 +1014,7 @@ async function main(): Promise<void> {
     );
   }
 
-  ui.append(undoIndicator.element, labels.element, arrowControls.element, blockTransform.element, layerTransform.element, topBar.element, toolRail.element, picker.element, brushPanel.element, settingsPanel.element, exportMenu.element, layersPanel.element, canvasPanel.element, historyPanel.element, projectsPage.element, hud.element, loupe.element, banner, blockTransform.bar, layerTransform.bar);
+  ui.append(undoIndicator.element, labels.element, arrowControls.element, blockTransform.element, layerTransform.element, topBar.element, toolRail.element, picker.element, brushPanel.element, brushMenu.element, settingsPanel.element, exportMenu.element, layersPanel.element, canvasPanel.element, historyPanel.element, projectsPage.element, hud.element, loupe.element, banner, blockTransform.bar, layerTransform.bar);
   refreshUi();
 
   installShortcuts({

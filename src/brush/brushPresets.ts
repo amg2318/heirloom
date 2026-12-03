@@ -63,7 +63,7 @@ export const BRUSH_PRESETS: Record<BrushId, BrushPreset> = {
       diameter: 64,
       spacing: 0.25,
       pressureAffectsSize: false,
-      tip: { hardness: 0.9, grain: 0, grainScale: 1, scatter: 6 },
+      tip: { hardness: 0.9, grain: 0, grainScale: 1, scatter: 14 },
     },
   },
 };

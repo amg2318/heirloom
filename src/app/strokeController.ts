@@ -64,6 +64,7 @@ export class StrokeController {
     if (!editor) return;
     this.editor = editor;
     const sample = this.toCanvas(workspaceSample);
+    if (this.tools.current === 'fill' && !sample.isEraser) return; // the paint bucket fills on a tap instead
     // The eraser end of a pen erases for this stroke, whatever tool is selected.
     const mode: StrokeMode = sample.isEraser || this.tools.current === 'eraser' ? 'erase' : 'paint';
     const settings: BrushSettings = mode === 'erase' ? this.tools.eraser : this.tools.brush;
