@@ -105,8 +105,11 @@ export class FrameQueue {
   }
 }
 
-/** Floats per dab in instance buffers: x, y, radius, opacity · tip hardness, grain, grain scale, 0. */
-export const DAB_FLOATS = 8;
+/**
+ * Floats per dab in instance buffers: x, y, radius, opacity · tip hardness,
+ * grain, grain scale, roundness · nib angle's cos and sin, 0, 0.
+ */
+export const DAB_FLOATS = 12;
 
 export function packDabs({ dabs, tip }: DabBatch, target: Float32Array, offsetDabs: number): void {
   let i = offsetDabs * DAB_FLOATS;
@@ -118,6 +121,10 @@ export function packDabs({ dabs, tip }: DabBatch, target: Float32Array, offsetDa
     target[i++] = tip.hardness;
     target[i++] = tip.grain;
     target[i++] = tip.grainScale;
+    target[i++] = tip.roundness;
+    target[i++] = Math.cos(tip.angle);
+    target[i++] = Math.sin(tip.angle);
+    target[i++] = 0;
     target[i++] = 0;
   }
 }

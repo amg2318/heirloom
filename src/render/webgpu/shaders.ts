@@ -160,7 +160,8 @@ struct VOut {
   @location(0) local: vec2f,
   @location(1) canvasPos: vec2f,
   @location(2) @interpolate(flat) dab: vec4f, // x, y, radius, opacity
-  @location(3) @interpolate(flat) tip: vec4f, // hardness, grain, grain scale, 0
+  @location(3) @interpolate(flat) tip: vec4f, // hardness, grain, grain scale, roundness
+  @location(4) @interpolate(flat) nib: vec2f, // the nib angle's cos, sin
 };
 
 // A pseudo-random value 0..1 for an integer lattice point (the same hash as brushTip.ts).
@@ -182,7 +183,7 @@ fn valueNoise(p: vec2f) -> f32 {
 }
 
 @vertex
-fn vs(@builtin(vertex_index) vi: u32, @location(0) dab: vec4f, @location(1) tip: vec4f) -> VOut {
+fn vs(@builtin(vertex_index) vi: u32, @location(0) dab: vec4f, @location(1) tip: vec4f, @location(2) nib: vec4f) -> VOut {
   var corners = array<vec2f, 4>(vec2f(-1, -1), vec2f(1, -1), vec2f(-1, 1), vec2f(1, 1));
   let extent = dab.z + 1.0;                 // +1 px so the anti-aliased edge fits
   let local = corners[vi] * extent;
@@ -192,14 +193,19 @@ fn vs(@builtin(vertex_index) vi: u32, @location(0) dab: vec4f, @location(1) tip:
   out.canvasPos = dab.xy + local;
   out.dab = dab;
   out.tip = tip;
+  out.nib = nib.xy;
   return out;
 }
 
 @fragment
 fn fs(in: VOut) -> @location(0) vec4f {
   let radius = in.dab.z;
-  let softEdge = max(radius * (1.0 - in.tip.x), 1.0);
-  let edge = clamp((radius - length(in.local)) / softEdge, 0.0, 1.0);
+  // Into the nib's frame: along it, and across it stretched by 1 / roundness (a flat nib is an ellipse).
+  let c = in.nib.x;
+  let s = in.nib.y;
+  let nibPos = vec2f(c * in.local.x + s * in.local.y, (-s * in.local.x + c * in.local.y) / in.tip.w);
+  let softEdge = max(radius * (1.0 - in.tip.x), 1.0 / in.tip.w);
+  let edge = clamp((radius - length(nibPos)) / softEdge, 0.0, 1.0);
   let grain = 1.0 - in.tip.y * (1.0 - valueNoise(in.canvasPos / in.tip.z));
   return vec4f(edge * in.dab.w * grain);
 }

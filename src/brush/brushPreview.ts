@@ -60,7 +60,7 @@ export function rasterizeDabs(dabs: readonly Dab[], brush: BrushSettings, widthP
         // The pixel centre, in canvas px.
         const cx = (px + 0.5) / scale;
         const cy = (py + 0.5) / scale;
-        const c = tipCoverage(brush.tip, Math.hypot(cx - d.x, cy - d.y), d.radius, d.opacity, cx, cy);
+        const c = tipCoverage(brush.tip, cx - d.x, cy - d.y, d.radius, d.opacity, cx, cy);
         const i = py * widthPx + px;
         if (c > coverage[i]!) coverage[i] = c;
       }
@@ -80,7 +80,9 @@ export function drawBrushPreview(canvas: HTMLCanvasElement, brush: BrushSettings
   canvas.height = Math.round(height * scale);
   canvas.style.width = `${width}px`;
   canvas.style.height = `${height}px`;
-  const sized = { ...brush, diameter, smoothing: 0 };
+  // A miniature of the brush: its grain shrinks with it, or a big brush's grain would look blurry.
+  const shrink = Math.min(1, diameter / brush.diameter);
+  const sized = { ...brush, diameter, smoothing: 0, tip: { ...brush.tip, grainScale: Math.max(0.75, brush.tip.grainScale * shrink) } };
   const coverage = rasterizeDabs(previewDabs(sized, width, height), sized, canvas.width, canvas.height, scale);
   const ctx = canvas.getContext('2d')!;
   const image = ctx.createImageData(canvas.width, canvas.height);

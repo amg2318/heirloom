@@ -7,6 +7,9 @@ import type { BrushTip } from './brushSettings';
  *
  *   coverage = edge falloff × opacity × (1 − grain × (1 − noise(pixel / grainScale)))
  *
+ * The edge falloff is measured in the nib's own frame: rotated by `angle`
+ * and squashed across by `roundness`, so a flat nib makes an ellipse.
+ *
  * The grain is value noise fixed to canvas pixels, not to the stroke, so
  * painting over an area again shows the same paper texture.
  */
@@ -33,11 +36,18 @@ export function valueNoise(x: number, y: number): number {
 }
 
 /**
- * Coverage 0..1 of the pixel at canvas position (px, py) by a dab centred
- * `distance` px away with this radius and opacity.
+ * Coverage 0..1 of the pixel at canvas position (px, py), which is at
+ * offset (dx, dy) from the centre of a dab with this radius and opacity.
  */
-export function tipCoverage(tip: BrushTip, distance: number, radius: number, opacity: number, px: number, py: number): number {
-  const softEdge = Math.max(radius * (1 - tip.hardness), 1);
+export function tipCoverage(tip: BrushTip, dx: number, dy: number, radius: number, opacity: number, px: number, py: number): number {
+  // Into the nib's frame: along the nib, and across it (stretched by 1/roundness).
+  const c = Math.cos(tip.angle);
+  const s = Math.sin(tip.angle);
+  const along = c * dx + s * dy;
+  const across = (-s * dx + c * dy) / tip.roundness;
+  const distance = Math.hypot(along, across);
+  // At least one pixel of anti-aliasing across the nib too (1 px there is 1/roundness here).
+  const softEdge = Math.max(radius * (1 - tip.hardness), 1 / tip.roundness);
   const edge = Math.min(1, Math.max(0, (radius - distance) / softEdge));
   const grain = 1 - tip.grain * (1 - valueNoise(px / tip.grainScale, py / tip.grainScale));
   return edge * opacity * grain;

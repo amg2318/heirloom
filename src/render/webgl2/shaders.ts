@@ -64,17 +64,20 @@ vec4 fetchSlot(uint slot, ivec2 local) {
 // One dab per instance with its brush tip; the same formula as DAB_WGSL and tipCoverage (brush/brushTip.ts).
 export const DAB_VS = `${HEADER}${TO_CLIP}
 layout(location = 0) in vec4 a_dab;      // x, y, radius, opacity (canvas px)
-layout(location = 1) in vec4 a_tip;      // hardness, grain, grain scale, 0
+layout(location = 1) in vec4 a_tip;      // hardness, grain, grain scale, roundness
+layout(location = 2) in vec4 a_nib;      // the nib angle's cos, sin, 0, 0
 out vec2 v_local;
 out vec2 v_canvasPos;
 flat out vec4 v_dab;
 flat out vec4 v_tip;
+flat out vec2 v_nib;
 void main() {
   float extent = a_dab.z + 1.0;          // +1 px so the anti-aliased edge fits
   v_local = (quadCorner() * 2.0 - 1.0) * extent;
   v_canvasPos = a_dab.xy + v_local;
   v_dab = a_dab;
   v_tip = a_tip;
+  v_nib = a_nib.xy;
   gl_Position = toClip(v_canvasPos, vec2(${MASK_SIZE}.0));
 }`;
 
@@ -83,6 +86,7 @@ in vec2 v_local;
 in vec2 v_canvasPos;
 flat in vec4 v_dab;
 flat in vec4 v_tip;
+flat in vec2 v_nib;
 out vec4 o_color;
 
 // A pseudo-random value 0..1 for an integer lattice point (the same hash as brushTip.ts).
@@ -105,8 +109,10 @@ float valueNoise(vec2 p) {
 
 void main() {
   float radius = v_dab.z;
-  float softEdge = max(radius * (1.0 - v_tip.x), 1.0);
-  float edge = clamp((radius - length(v_local)) / softEdge, 0.0, 1.0);
+  // Into the nib's frame: along it, and across it stretched by 1 / roundness (a flat nib is an ellipse).
+  vec2 nibPos = vec2(v_nib.x * v_local.x + v_nib.y * v_local.y, (-v_nib.y * v_local.x + v_nib.x * v_local.y) / v_tip.w);
+  float softEdge = max(radius * (1.0 - v_tip.x), 1.0 / v_tip.w);
+  float edge = clamp((radius - length(nibPos)) / softEdge, 0.0, 1.0);
   float grain = 1.0 - v_tip.y * (1.0 - valueNoise(v_canvasPos / v_tip.z));
   o_color = vec4(edge * v_dab.w * grain);
 }`;

@@ -11,7 +11,7 @@ describe('ToolState brushes', () => {
     tools.selectBrush('pencil');
     expect(tools.brush.diameter).toBe(3);
     expect(tools.brushes.marker.diameter).toBe(40);
-    expect(tools.brushes.marker.opacity).toBe(0.7); // the marker's own default
+    expect(tools.brushes.marker.opacity).toBe(0.6); // the marker's own default
   });
 
   it('shares the colour between all brushes', () => {

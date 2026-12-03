@@ -351,7 +351,7 @@ export class WebGL2Renderer implements Renderer {
     packDabs(batch, this.staging, 0);
     this.bindTarget(target, S.MASK_SIZE, S.MASK_SIZE);
     gl.useProgram(this.dabProgram.program);
-    this.setInstances(this.staging, dabs.length * DAB_FLOATS, [4, 4]);
+    this.setInstances(this.staging, dabs.length * DAB_FLOATS, [4, 4, 4]);
     gl.enable(gl.BLEND);
     gl.blendEquation(gl.MAX); // overlapping dabs keep the highest coverage, no build-up
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, dabs.length);

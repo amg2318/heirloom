@@ -13,10 +13,14 @@ export interface BrushTip {
   grainScale: number;
   /** Spray: each dab is replaced by this many tiny dots per 10 px of radius (0 = solid dabs). */
   scatter: number;
+  /** Width of the nib across / along it: 1 = round, smaller = a flat chisel (like a marker). */
+  roundness: number;
+  /** The flat nib's angle (radians, clockwise from horizontal); unused when round. */
+  angle: number;
 }
 
 /** The original round brush: a hard edge, no grain. */
-export const ROUND_TIP: BrushTip = { hardness: 0.8, grain: 0, grainScale: 1, scatter: 0 };
+export const ROUND_TIP: BrushTip = { hardness: 0.8, grain: 0, grainScale: 1, scatter: 0, roundness: 1, angle: 0 };
 
 export interface BrushSettings {
   /** Maximum dab diameter in document pixels (reached at full effective pressure). */

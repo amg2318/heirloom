@@ -33,8 +33,8 @@ describe('FrameQueue', () => {
 
 describe('packDabs', () => {
   it('writes x, y, radius, opacity and the tip at the given dab offset', () => {
-    const out = new Float32Array(16);
-    packDabs({ dabs: [{ x: 1, y: 2, radius: 3, opacity: 0.5 }], tip: { hardness: 0.5, grain: 0.25, grainScale: 4, scatter: 0 } }, out, 1);
-    expect([...out.slice(8)]).toEqual([1, 2, 3, 0.5, 0.5, 0.25, 4, 0]);
+    const out = new Float32Array(24);
+    packDabs({ dabs: [{ x: 1, y: 2, radius: 3, opacity: 0.5 }], tip: { hardness: 0.5, grain: 0.25, grainScale: 4, scatter: 0, roundness: 0.5, angle: 0 } }, out, 1);
+    expect([...out.slice(12)]).toEqual([1, 2, 3, 0.5, 0.5, 0.25, 4, 0.5, 1, 0, 0, 0]);
   });
 });

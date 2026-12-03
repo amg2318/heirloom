@@ -308,7 +308,7 @@ export class WebGPURenderer implements Renderer {
       });
     };
 
-    this.dabPipeline = pipeline('dab', DAB_WGSL, MASK_FORMAT, { color: max, alpha: max }, 2, DAB_FLOATS * 4);
+    this.dabPipeline = pipeline('dab', DAB_WGSL, MASK_FORMAT, { color: max, alpha: max }, 3, DAB_FLOATS * 4);
     this.mergePipelines = {
       paint: pipeline('merge paint', MERGE_WGSL, TILE_FORMAT, premultipliedOver, 3, MERGE_INSTANCE_FLOATS * 4),
       erase: pipeline('merge erase', MERGE_WGSL, TILE_FORMAT, { color: eraseOut, alpha: eraseOut }, 3, MERGE_INSTANCE_FLOATS * 4),

@@ -22,7 +22,7 @@ const ICONS: Record<BrushChoice, string> = {
 };
 
 /** Size each brush is drawn at in its preview, so every stroke fits the card. */
-const PREVIEW_DIAMETER: Record<BrushId, number> = { pencil: 4, ink: 8, pastel: 14, marker: 10, spray: 16 };
+const PREVIEW_DIAMETER: Record<BrushId, number> = { pencil: 4, ink: 8, pastel: 14, marker: 16, spray: 16 };
 /** The preview area: the design's 150 × 22 squiggle, plus room for the stroke's ends and width. */
 const PREVIEW = { width: 162, height: 32 };
 
