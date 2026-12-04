@@ -522,7 +522,8 @@ export class ProjectSession {
     const head = this.saver.head;
     if (!head) return null;
     const version = newVersion(kind, reason, at, null, null); // null: the working manifest when the worker applies it
-    if (head.lastBrush) version.lastBrush = head.lastBrush;
+    const lastBrush = this.lastBrush ?? head.lastBrush; // what this session knows, else what the working copy recorded
+    if (lastBrush) version.lastBrush = lastBrush;
     const png = await renderWorkspaceThumbnail(
       records.map((r, i) => ({ placement: r, paper: r.paper, paperVisible: r.paperVisible, preview: level4[i] ?? null })),
       VERSIONS.thumbnailPx,
