@@ -1,7 +1,7 @@
 {
-  "name": "VC Prototype — Phase 0",
-  "short_name": "VC Proto",
-  "description": "Feasibility spike: pressure-sensitive drawing in the browser.",
+  "name": "Heirloom",
+  "short_name": "Heirloom",
+  "description": "Drawing on canvases that inherit from each other, with version history.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

@@ -1450,7 +1450,7 @@ body {
 .projects-logo {
   display: flex;
   align-items: center;
-  margin-left: -4px;
+  gap: 8px;
   font: var(--text-large);
   font-weight: 600;
   color: var(--color-text);

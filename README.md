@@ -126,7 +126,7 @@ push to `main`.
 1. One-time setup: on GitHub, open **Settings → Pages → Build and deployment** and set
    **Source: GitHub Actions**.
 2. Merge to `main`, or run the workflow by hand from the Actions tab.
-3. On the iPad, open `https://<user>.github.io/vc-prototype/` in Safari, tap **Share → Add to Home Screen**,
+3. On the iPad, open `https://<user>.github.io/heirloom/` in Safari, tap **Share → Add to Home Screen**,
    and launch it from the home screen. It opens full-screen, and it works offline after the first load.
 
 ## Using the app
