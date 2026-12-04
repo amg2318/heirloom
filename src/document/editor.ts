@@ -128,11 +128,11 @@ export class Editor {
   // --- strokes ----------------------------------------------------------------
 
   /**
-   * Allocate tiles for a finished stroke on `layerId` that touched `keys`, and
-   * record it in the history. Returns the GPU work to do, or null if the tile
+   * Allocate tiles for a finished stroke (or paint-bucket fill) on `layerId`
+   * that touched `keys`, and record it in the history as `label`. Returns the GPU work to do, or null if the tile
    * pool is full even after dropping all undo history.
    */
-  commitStroke(layerId: LayerId, keys: Iterable<TileKey>, mode: StrokeMode): MergeJob[] | null {
+  commitStroke(layerId: LayerId, keys: Iterable<TileKey>, mode: StrokeMode, label = mode === 'paint' ? 'Brush stroke' : 'Eraser stroke'): MergeJob[] | null {
     const layer = this.doc.layer(layerId);
     // Erasing a tile that doesn't exist changes nothing.
     const affected = [...keys].filter((k) => mode === 'paint' || layer.tiles.has(k));
@@ -152,7 +152,6 @@ export class Editor {
       jobs.push({ key, src: before, dst: after });
       changes.push({ key, before, after });
     }
-    const label = mode === 'paint' ? 'Brush stroke' : 'Eraser stroke';
     this.execute(new StrokeCommand(this.doc.id, layerId, changes, label));
     return jobs;
   }

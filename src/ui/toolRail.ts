@@ -14,6 +14,8 @@ import { logScale, VerticalSlider } from './verticalSlider';
 
 export interface ToolRailActions {
   selectTool(tool: Tool): void;
+  /** The Brush button: open or close the Brushes menu (which also picks the paint bucket). */
+  toggleBrushes(): void;
   toggleColorPicker(): void;
   /** The brush or eraser size/opacity was dragged: the settings object was already changed. */
   settingsChanged(): void;
@@ -23,7 +25,7 @@ export interface ToolRailActions {
 }
 
 const TOOLS: { tool: Tool; icon: string; label: string }[] = [
-  { tool: 'brush', icon: brushIcon, label: 'Brush (B)' },
+  { tool: 'brush', icon: brushIcon, label: 'Brushes (B; paint bucket G)' },
   { tool: 'eraser', icon: eraserIcon, label: 'Eraser (E)' },
   { tool: 'eyedropper', icon: pickerIcon, label: 'Picker (I)' },
 ];
@@ -46,13 +48,14 @@ export class ToolRail {
   private readonly redoButton: HTMLButtonElement;
   /** The settings the sliders edit (brush or eraser), from the last `update`. */
   private settings: BrushSettings | null = null;
+  private readonly brushSettingsButton: HTMLButtonElement;
 
   constructor(private readonly actions: ToolRailActions) {
     this.element = document.createElement('nav');
     this.element.className = 'tool-rail';
 
     for (const { tool, icon, label } of TOOLS) {
-      const b = iconButton(icon, label, () => actions.selectTool(tool));
+      const b = iconButton(icon, label, () => (tool === 'brush' ? actions.toggleBrushes() : actions.selectTool(tool)));
       this.toolButtons.set(tool, b);
       this.element.append(b);
     }
@@ -86,6 +89,7 @@ export class ToolRail {
     this.redoButton = iconButton(redoIcon, 'Redo (three-finger tap, ⇧⌘Z)', actions.redo);
     const brushSettings = iconButton(brushSettingsIcon, 'Brush settings', actions.toggleBrushSettings);
     brushSettings.classList.add('rail-brush-settings');
+    this.brushSettingsButton = brushSettings;
 
     this.element.append(
       this.swatch,
@@ -107,13 +111,23 @@ export class ToolRail {
     this.actions.settingsChanged();
   }
 
-  update(state: { tool: Tool; color: RGB; settings: BrushSettings; canUndo: boolean; canRedo: boolean }): void {
-    for (const [tool, b] of this.toolButtons) b.classList.toggle('active', tool === state.tool);
+  update(state: { tool: Tool; color: RGB; settings: BrushSettings; brushMenuOpen: boolean; brushSettingsOpen: boolean; canUndo: boolean; canRedo: boolean }): void {
+    // The Brush button stands for every brush and the paint bucket.
+    const shown = state.tool === 'fill' ? 'brush' : state.tool;
+    for (const [tool, b] of this.toolButtons) b.classList.toggle('active', tool === shown);
+    // Outlined while their menu is open, like the top bar's panel buttons.
+    this.showOpen(this.toolButtons.get('brush')!, state.brushMenuOpen);
+    this.showOpen(this.brushSettingsButton, state.brushSettingsOpen);
     this.swatch.style.background = rgbToHex(state.color);
     this.settings = state.settings;
     this.size.setValue(state.settings.diameter);
     this.opacity.setValue(state.settings.opacity);
     this.undoButton.disabled = !state.canUndo;
     this.redoButton.disabled = !state.canRedo;
+  }
+
+  private showOpen(button: HTMLButtonElement, open: boolean): void {
+    button.classList.toggle('open', open);
+    button.setAttribute('aria-expanded', String(open));
   }
 }

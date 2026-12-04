@@ -28,7 +28,8 @@ import {
   packThumbnailInstances,
 } from '../compositePacking';
 import { BLOCK_LOOKUP_WIDTH, STAGING_SIZE, stagingOrigin } from '../blockPacking';
-import { DAB_FLOATS, DAB_HARDNESS, ensureCapacity, packDabs, type FrameOp, type Readback } from '../frameQueue';
+import type { BrushTip } from '../../brush/brushSettings';
+import { DAB_FLOATS, ensureCapacity, packDabs, type DabBatch, type FrameOp, type Readback } from '../frameQueue';
 import type {
   CanvasRenderState,
   Dab,
@@ -210,8 +211,12 @@ export class WebGL2Renderer implements Renderer {
     return this.core.compositeTiles(canvasId, level, rect);
   }
 
-  beginStroke(canvasId: CanvasId): void {
-    this.core.beginStroke(canvasId);
+  beginStroke(canvasId: CanvasId, tip: BrushTip): void {
+    this.core.beginStroke(canvasId, tip);
+  }
+
+  setStrokeMask(rect: Rect, mask: Uint8Array): void {
+    this.core.setStrokeMask(rect, mask);
   }
 
   addStrokeDabs(dabs: readonly Dab[]): void {
@@ -319,10 +324,11 @@ export class WebGL2Renderer implements Renderer {
 
   // --- layer tile work ----------------------------------------------------------
 
-  private runLayerOps(ops: readonly FrameOp[], prediction: Dab[] | null): void {
+  private runLayerOps(ops: readonly FrameOp[], prediction: DabBatch | null): void {
     for (const op of ops) {
       if (op.kind === 'clearMask') this.clear(this.strokeMask, 0, 0, 0, 0);
-      else if (op.kind === 'dabs') this.drawDabs(this.strokeMask, op.dabs);
+      else if (op.kind === 'dabs') this.drawDabs(this.strokeMask, op);
+      else if (op.kind === 'mask') this.writeMask(op.rect, op.mask);
       else if (op.kind === 'merge') this.merge(op);
       else if (op.kind === 'copies') {
         for (const slot of op.zero) this.clearSlot(slot);
@@ -337,15 +343,15 @@ export class WebGL2Renderer implements Renderer {
     }
   }
 
-  private drawDabs(target: Target, dabs: readonly Dab[]): void {
+  private drawDabs(target: Target, batch: DabBatch): void {
+    const dabs = batch.dabs;
     if (dabs.length === 0) return;
     const gl = this.gl;
     this.staging = ensureCapacity(this.staging, dabs.length * DAB_FLOATS);
-    packDabs(dabs, this.staging, 0);
+    packDabs(batch, this.staging, 0);
     this.bindTarget(target, S.MASK_SIZE, S.MASK_SIZE);
     gl.useProgram(this.dabProgram.program);
-    gl.uniform1f(this.dabProgram.uniform('u_hardness'), DAB_HARDNESS);
-    this.setInstances(this.staging, dabs.length * DAB_FLOATS, [4]);
+    this.setInstances(this.staging, dabs.length * DAB_FLOATS, [4, 4, 4]);
     gl.enable(gl.BLEND);
     gl.blendEquation(gl.MAX); // overlapping dabs keep the highest coverage, no build-up
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, dabs.length);
@@ -417,6 +423,15 @@ export class WebGL2Renderer implements Renderer {
     const at = slotLocation(slot);
     gl.bindTexture(gl.TEXTURE_2D, this.previewPages[at.page]!.texture);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, at.x, at.y, TILE_SIZE, TILE_SIZE, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
+  }
+
+  /** The paint bucket's mask, one byte per pixel, into the stroke mask. */
+  private writeMask(rect: Rect, mask: Uint8Array): void {
+    const gl = this.gl;
+    gl.bindTexture(gl.TEXTURE_2D, this.strokeMask.texture);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); // rows of any width
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, rect.x, rect.y, rect.width, rect.height, gl.RED, gl.UNSIGNED_BYTE, mask);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
   }
 
   private writeSlot(slot: TileSlot, rgba: Uint8Array): void {

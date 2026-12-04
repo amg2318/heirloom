@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DabInterpolator, MIN_SPACING_PX, dabSpacing, type Dab, type DabPoint } from './dabs';
+import { DabInterpolator, MIN_SPACING_PX, dabSpacing, scatterDabs, type Dab, type DabPoint } from './dabs';
 
 const pt = (x: number, y = 0, radius = 10, opacity = 1): DabPoint => ({ x, y, radius, opacity });
 
@@ -86,5 +86,28 @@ describe('DabInterpolator', () => {
     const fromCopy = copy.addPoint(pt(30));
     const fromOriginal = interp.addPoint(pt(30));
     expect(fromCopy).toEqual(fromOriginal);
+  });
+});
+
+describe('scatterDabs', () => {
+  const dab = { x: 100, y: 50, radius: 20, opacity: 1 };
+
+  it('keeps dabs as they are without scatter', () => {
+    expect(scatterDabs([dab], 0)).toEqual([dab]);
+  });
+
+  it('scatters small dots inside the dab, more for a bigger or firmer dab', () => {
+    const dots = scatterDabs([dab], 5);
+    expect(dots).toHaveLength(10); // 5 per 10 px of radius
+    for (const d of dots) {
+      expect(Math.hypot(d.x - dab.x, d.y - dab.y)).toBeLessThanOrEqual(dab.radius);
+      expect(d.radius).toBeLessThanOrEqual(2);
+    }
+    expect(scatterDabs([{ ...dab, opacity: 0.5 }], 5)).toHaveLength(5);
+  });
+
+  it('gives the same dots for the same dab (no flicker in predictions)', () => {
+    expect(scatterDabs([dab], 5)).toEqual(scatterDabs([dab], 5));
+    expect(scatterDabs([{ ...dab, x: 101 }], 5)).not.toEqual(scatterDabs([dab], 5));
   });
 });

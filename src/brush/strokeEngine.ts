@@ -1,6 +1,6 @@
 import type { PenSample } from '../input/penSample';
 import type { BrushSettings } from './brushSettings';
-import { DabInterpolator, type Dab, type DabPoint } from './dabs';
+import { DabInterpolator, scatterDabs, type Dab, type DabPoint } from './dabs';
 import { PRESSURE_CURVE_PRESETS, evaluatePressureCurve } from './pressureCurve';
 import { Stabilizer, type StrokePoint } from './stabilizer';
 
@@ -8,6 +8,7 @@ import { Stabilizer, type StrokePoint } from './stabilizer';
  * Turns PenSamples into dabs for one stroke at a time:
  *
  *   PenSample → raw pressure → stabilizer → pressure curve → size/opacity → dab interpolation
+ *     → (spray brushes) scattered dots
  *
  * Pure logic (no DOM, no GPU), so it can be unit-tested and later reused for
  * stroke replay (undo, re-rendering tiles) without changes.
@@ -68,7 +69,7 @@ export class StrokeEngine {
     this.interpolator = new DabInterpolator(brush.spacing);
     const raw = this.toStrokePoint(sample, null);
     this.lastRaw = raw;
-    return this.interpolator.begin(dabPointFor(this.stabilizer.reset(raw), this.brush));
+    return this.scatter(this.interpolator.begin(dabPointFor(this.stabilizer.reset(raw), this.brush)));
   }
 
   /** Add real (coalesced) samples, in order. */
@@ -81,7 +82,7 @@ export class StrokeEngine {
       const smoothed = this.stabilizer.push(raw);
       dabs.push(...this.interpolator.addPoint(dabPointFor(smoothed, this.brush)));
     }
-    return dabs;
+    return this.scatter(dabs);
   }
 
   /**
@@ -101,7 +102,7 @@ export class StrokeEngine {
       const smoothed = stabilizer.push(raw);
       dabs.push(...interpolator.addPoint(dabPointFor(smoothed, this.brush)));
     }
-    return dabs;
+    return this.scatter(dabs);
   }
 
   private toStrokePoint(s: PenSample, previous: StrokePoint | null): StrokePoint {
@@ -114,6 +115,11 @@ export class StrokeEngine {
     this.lastRaw = null;
     if (!lastRaw) return [];
     const tail = this.stabilizer.finish(lastRaw);
-    return tail ? this.interpolator.addPoint(dabPointFor(tail, this.brush)) : [];
+    return tail ? this.scatter(this.interpolator.addPoint(dabPointFor(tail, this.brush))) : [];
+  }
+
+  /** Spray brushes draw scattered dots instead of solid dabs. */
+  private scatter(dabs: Dab[]): Dab[] {
+    return this.brush.tip.scatter > 0 ? scatterDabs(dabs, this.brush.tip.scatter) : dabs;
   }
 }

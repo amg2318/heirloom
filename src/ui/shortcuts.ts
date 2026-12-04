@@ -22,7 +22,7 @@ export interface ShortcutActions {
 
 /**
  * Desktop keyboard shortcuts:
- *   ⌘/Ctrl+Z undo · ⇧⌘Z or Ctrl+Y redo · B brush · E eraser · I eyedropper
+ *   ⌘/Ctrl+Z undo · ⇧⌘Z or Ctrl+Y redo · B brush · G paint bucket · E eraser · I eyedropper
  *   [ / ] brush size · ⇧N new layer (⌘⇧N is taken by browsers) · H toggle HUD
  *   ⌘/Ctrl + = / − / 0 zoom in / out / 100% · ⇧1 fit all canvases · ⇧2 fit the selected canvas
  *   (the zoom keys are the same as Figma's) · ⌘/Ctrl+S save a version
@@ -68,6 +68,9 @@ export function installShortcuts(actions: ShortcutActions): void {
     switch (key) {
       case 'b':
         actions.selectTool('brush');
+        break;
+      case 'g':
+        actions.selectTool('fill');
         break;
       case 'e':
         actions.selectTool('eraser');

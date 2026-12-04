@@ -61,29 +61,60 @@ vec4 fetchSlot(uint slot, ivec2 local) {
 
 // --- dabs ---------------------------------------------------------------------
 
+// One dab per instance with its brush tip; the same formula as DAB_WGSL and tipCoverage (brush/brushTip.ts).
 export const DAB_VS = `${HEADER}${TO_CLIP}
 layout(location = 0) in vec4 a_dab;      // x, y, radius, opacity (canvas px)
+layout(location = 1) in vec4 a_tip;      // hardness, grain, grain scale, roundness
+layout(location = 2) in vec4 a_nib;      // the nib angle's cos, sin, 0, 0
 out vec2 v_local;
-out float v_radius;
-out float v_opacity;
+out vec2 v_canvasPos;
+flat out vec4 v_dab;
+flat out vec4 v_tip;
+flat out vec2 v_nib;
 void main() {
   float extent = a_dab.z + 1.0;          // +1 px so the anti-aliased edge fits
   v_local = (quadCorner() * 2.0 - 1.0) * extent;
-  v_radius = a_dab.z;
-  v_opacity = a_dab.w;
-  gl_Position = toClip(a_dab.xy + v_local, vec2(${MASK_SIZE}.0));
+  v_canvasPos = a_dab.xy + v_local;
+  v_dab = a_dab;
+  v_tip = a_tip;
+  v_nib = a_nib.xy;
+  gl_Position = toClip(v_canvasPos, vec2(${MASK_SIZE}.0));
 }`;
 
 export const DAB_FS = `${HEADER}
-uniform float u_hardness;
 in vec2 v_local;
-in float v_radius;
-in float v_opacity;
+in vec2 v_canvasPos;
+flat in vec4 v_dab;
+flat in vec4 v_tip;
+flat in vec2 v_nib;
 out vec4 o_color;
+
+// A pseudo-random value 0..1 for an integer lattice point (the same hash as brushTip.ts).
+float hash2(int x, int y) {
+  uint n = uint(x) * 374761393u + uint(y) * 668265263u;
+  n = (n ^ (n >> 13u)) * 1274126177u;
+  n = n ^ (n >> 16u);
+  return float(n) / 4294967296.0;
+}
+
+// Smooth value noise 0..1.
+float valueNoise(vec2 p) {
+  ivec2 i = ivec2(floor(p));
+  vec2 f = p - floor(p);
+  vec2 s = f * f * (3.0 - 2.0 * f);
+  float top = mix(hash2(i.x, i.y), hash2(i.x + 1, i.y), s.x);
+  float bottom = mix(hash2(i.x, i.y + 1), hash2(i.x + 1, i.y + 1), s.x);
+  return mix(top, bottom, s.y);
+}
+
 void main() {
-  float d = length(v_local);
-  float softEdge = max(v_radius * (1.0 - u_hardness), 1.0);
-  o_color = vec4(clamp((v_radius - d) / softEdge, 0.0, 1.0) * v_opacity);
+  float radius = v_dab.z;
+  // Into the nib's frame: along it, and across it stretched by 1 / roundness (a flat nib is an ellipse).
+  vec2 nibPos = vec2(v_nib.x * v_local.x + v_nib.y * v_local.y, (-v_nib.y * v_local.x + v_nib.x * v_local.y) / v_tip.w);
+  float softEdge = max(radius * (1.0 - v_tip.x), 1.0 / v_tip.w);
+  float edge = clamp((radius - length(nibPos)) / softEdge, 0.0, 1.0);
+  float grain = 1.0 - v_tip.y * (1.0 - valueNoise(v_canvasPos / v_tip.z));
+  o_color = vec4(edge * v_dab.w * grain);
 }`;
 
 // --- merge (stroke mask → tile slots; blending ONE, ONE_MINUS_SRC_ALPHA) ----------

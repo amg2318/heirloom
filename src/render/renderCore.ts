@@ -1,11 +1,12 @@
 import { LAYER_GPU_SLOTS, PINNED_PREVIEW_LEVEL, SLOTS_PER_PAGE, TILE_COUNT, TILE_READBACKS_PER_FRAME, TILE_SIZE, UPLOADS_PER_FRAME } from '../config';
+import { ROUND_TIP, type BrushTip } from '../brush/brushSettings';
 import type { TileStore } from '../document/tileStore';
 import { DirtyTiles, slotLocation, tileCoords, type TileId, type TileKey, type TileSlot } from '../document/tiles';
 import type { CanvasId } from '../document/paintDocument';
 import { canvasTilesInRect, intersect, union, type Rect } from '../workspace/coords';
 import { Propagation } from './propagation';
 import { packCompositeUniforms, packLookup, paperRgba } from './compositePacking';
-import { FrameQueue, type FrameOp, type Readback, type TileCopy } from './frameQueue';
+import { FrameQueue, type DabBatch, type FrameOp, type Readback, type TileCopy } from './frameQueue';
 import { levelForZoom, levelTileRect, PyramidPlanner, type DisplayQuad, type DownsampleJob, type FramePlan, type PlannerCanvas } from './pyramid';
 import { blockBounds, blockLevel, blockSourceRect, packBlockLookup, packBlockUniforms, stagingOrigin, STAGING_TILES } from './blockPacking';
 import type { InheritedBlock } from '../document/inheritedBlock';
@@ -101,7 +102,7 @@ type QueuedWork = FrameOp | Exclude<Readback, { kind: 'screenPixel' | 'tiles' }>
 export interface Frame {
   /** Slot-level ops, in order. */
   ops: FrameOp[];
-  prediction: Dab[] | null;
+  prediction: DabBatch | null;
   readbacks: Readback[];
   /** Per-canvas GPU resources to release. */
   removedCanvases: CanvasId[];
@@ -180,6 +181,8 @@ export class RenderCore {
   /** Layer tiles to read back for saving, oldest first (see `readLayerTiles`). */
   private tileReads: { id: TileId; resolve: (rgba: Uint8Array | null) => void }[] = [];
   private strokeCanvas: CanvasId | null = null;
+  /** The current stroke's brush tip (stamped into each of its dabs). */
+  private strokeTip: BrushTip = ROUND_TIP;
   /** Tiles the current stroke has touched: not plain paper even before the stroke is merged. */
   private readonly strokeTiles = new Set<TileKey>();
 
@@ -426,21 +429,28 @@ export class RenderCore {
     this.previewReads = [];
   }
 
-  beginStroke(canvasId: CanvasId): void {
+  beginStroke(canvasId: CanvasId, tip: BrushTip): void {
     this.strokeCanvas = canvasId;
+    this.strokeTip = tip;
     this.strokeTiles.clear();
     this.queue.clearMask();
   }
 
   addDabs(dabs: readonly Dab[]): void {
     if (dabs.length === 0 || this.strokeCanvas === null) return;
-    this.queue.addDabs(dabs);
+    this.queue.addDabs(dabs, this.strokeTip);
     this.invalidateDabs(dabs);
+  }
+
+  /** The paint bucket: its mask goes into the stroke mask instead of dabs (see Renderer.setStrokeMask). */
+  setStrokeMask(rect: Rect, mask: Uint8Array): void {
+    if (this.strokeCanvas === null) return;
+    this.queue.push({ kind: 'mask', rect, mask });
   }
 
   setPrediction(dabs: readonly Dab[]): void {
     if (this.strokeCanvas !== null) this.invalidateDabs([...this.queue.currentPrediction, ...dabs]);
-    this.queue.setPrediction(dabs);
+    this.queue.setPrediction(dabs, this.strokeTip);
   }
 
   merge(canvasId: CanvasId, jobs: readonly MergeJob[], style: StrokeStyle): void {
@@ -780,7 +790,7 @@ export class RenderCore {
    */
   private toSlots(item: QueuedWork, ops: FrameOp[], readbacks: Readback[]): 'done' | 'needsTiles' | 'needsRoom' {
     const r = this.residency;
-    if (item.kind === 'clearMask' || item.kind === 'dabs' || item.kind === 'evict' || item.kind === 'upload') {
+    if (item.kind === 'clearMask' || item.kind === 'dabs' || item.kind === 'mask' || item.kind === 'evict' || item.kind === 'upload') {
       ops.push(item);
       return 'done';
     }

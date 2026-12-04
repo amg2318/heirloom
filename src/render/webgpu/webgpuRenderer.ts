@@ -31,7 +31,8 @@ import {
   packThumbnailInstances,
 } from '../compositePacking';
 import { BLOCK_LOOKUP_WIDTH, BLOCK_PAGES, STAGING_SIZE, stagingOrigin } from '../blockPacking';
-import { DAB_FLOATS, DAB_HARDNESS, ensureCapacity, packDabs, type FrameOp, type Readback } from '../frameQueue';
+import { DAB_FLOATS, ensureCapacity, packDabs, type DabBatch, type FrameOp, type Readback } from '../frameQueue';
+import type { BrushTip } from '../../brush/brushSettings';
 import type {
   CanvasRenderState,
   Dab,
@@ -251,7 +252,7 @@ export class WebGPURenderer implements Renderer {
     this.level0Pages = new Pages(device, 'composite page', COMPOSITE_LEVEL0_PAGES);
     this.previewPages = new Pages(device, 'preview page', Number.MAX_SAFE_INTEGER);
     this.dummyPage = device.createTexture({ label: 'dummy page', size: [1, 1], format: TILE_FORMAT, usage: T.TEXTURE_BINDING });
-    const maskUsage = T.RENDER_ATTACHMENT | T.TEXTURE_BINDING;
+    const maskUsage = T.RENDER_ATTACHMENT | T.TEXTURE_BINDING | T.COPY_DST; // COPY_DST: the paint bucket's mask
     const maskSize = [MASK_SIZE, MASK_SIZE];
     this.strokeMask = device.createTexture({ label: 'stroke mask', size: maskSize, format: MASK_FORMAT, usage: maskUsage });
     this.predictionMask = device.createTexture({ label: 'prediction mask', size: maskSize, format: MASK_FORMAT, usage: maskUsage });
@@ -307,7 +308,7 @@ export class WebGPURenderer implements Renderer {
       });
     };
 
-    this.dabPipeline = pipeline('dab', DAB_WGSL, MASK_FORMAT, { color: max, alpha: max }, 1, DAB_FLOATS * 4);
+    this.dabPipeline = pipeline('dab', DAB_WGSL, MASK_FORMAT, { color: max, alpha: max }, 3, DAB_FLOATS * 4);
     this.mergePipelines = {
       paint: pipeline('merge paint', MERGE_WGSL, TILE_FORMAT, premultipliedOver, 3, MERGE_INSTANCE_FLOATS * 4),
       erase: pipeline('merge erase', MERGE_WGSL, TILE_FORMAT, { color: eraseOut, alpha: eraseOut }, 3, MERGE_INSTANCE_FLOATS * 4),
@@ -334,7 +335,7 @@ export class WebGPURenderer implements Renderer {
       if (data) device.queue.writeBuffer(buffer, 0, data);
       return buffer;
     };
-    const dabUniforms = uniform(16, new Float32Array([MASK_SIZE, MASK_SIZE, DAB_HARDNESS, 0]));
+    const dabUniforms = uniform(16, new Float32Array([MASK_SIZE, MASK_SIZE, 0, 0]));
     this.emptyUniformBindings = uniform(16, new Float32Array([EMPTY_TARGET_WIDTH, EMPTY_CHECK_BLOCK, 0, 0]));
     this.thumbUniformBindings = uniform(16, new Float32Array([THUMBNAIL_SIZE, THUMBNAIL_SIZE, 0, 0]));
     this.linearSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
@@ -420,8 +421,12 @@ export class WebGPURenderer implements Renderer {
     return this.core.compositeTiles(canvasId, level, rect);
   }
 
-  beginStroke(canvasId: CanvasId): void {
-    this.core.beginStroke(canvasId);
+  beginStroke(canvasId: CanvasId, tip: BrushTip): void {
+    this.core.beginStroke(canvasId, tip);
+  }
+
+  setStrokeMask(rect: Rect, mask: Uint8Array): void {
+    this.core.setStrokeMask(rect, mask);
   }
 
   addStrokeDabs(dabs: readonly Dab[]): void {
@@ -569,17 +574,17 @@ export class WebGPURenderer implements Renderer {
   // --- layer tile work ----------------------------------------------------------
 
   /** Encodes the layer ops; returns work to run after submit (mapping eviction readbacks). */
-  private encodeLayerOps(encoder: GPUCommandEncoder, ops: readonly FrameOp[], prediction: Dab[] | null): (() => Promise<void>)[] {
+  private encodeLayerOps(encoder: GPUCommandEncoder, ops: readonly FrameOp[], prediction: DabBatch | null): (() => Promise<void>)[] {
     const afterSubmit: (() => Promise<void>)[] = [];
     // Upload every dab used this frame (stroke ops, then the prediction) in one go.
-    const dabBatches = ops.flatMap((op) => (op.kind === 'dabs' ? [op.dabs] : []));
+    const dabBatches: DabBatch[] = ops.flatMap((op) => (op.kind === 'dabs' ? [op] : []));
     if (prediction) dabBatches.push(prediction);
-    const totalDabs = dabBatches.reduce((n, b) => n + b.length, 0);
+    const totalDabs = dabBatches.reduce((n, b) => n + b.dabs.length, 0);
     this.dabStaging = ensureCapacity(this.dabStaging, totalDabs * DAB_FLOATS);
     let dabCursor = 0;
     for (const batch of dabBatches) {
       packDabs(batch, this.dabStaging, dabCursor);
-      dabCursor += batch.length;
+      dabCursor += batch.dabs.length;
     }
     const dabBuffer = this.dabBuffer.upload(this.dabStaging, totalDabs * DAB_FLOATS);
 
@@ -623,6 +628,8 @@ export class WebGPURenderer implements Renderer {
         for (const c of op.copies) this.copyTile(encoder, c.src, c.sx, c.sy, c.dst, c.dx, c.dy, c.width, c.height);
       } else if (op.kind === 'resample') {
         afterSubmit.push(this.encodeResample(encoder, op));
+      } else if (op.kind === 'mask') {
+        afterSubmit.push(this.encodeMaskUpload(encoder, op.rect, op.mask));
       } else if (op.kind === 'evict') {
         // Read the tile back before anything later in this encoder reuses the slot.
         const buffer = this.device.createBuffer({ size: TILE_BYTES, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
@@ -655,7 +662,7 @@ export class WebGPURenderer implements Renderer {
     }
     if (prediction) {
       this.clearPass(encoder, this.predictionMask);
-      this.dabPass(encoder, this.predictionMask, dabBuffer, dabOffset, prediction.length);
+      this.dabPass(encoder, this.predictionMask, dabBuffer, dabOffset, prediction.dabs.length);
     }
     return afterSubmit;
   }
@@ -937,6 +944,26 @@ export class WebGPURenderer implements Renderer {
   }
 
   // --- resources ------------------------------------------------------------
+
+  /**
+   * Copy the paint bucket's mask into the stroke mask through a staging
+   * buffer, so it stays in order with the clear before it (queue.writeTexture
+   * would run before this whole encoder). Rows are padded to 256 bytes, as
+   * buffer-to-texture copies require. Returns the clean-up.
+   */
+  private encodeMaskUpload(encoder: GPUCommandEncoder, rect: Rect, mask: Uint8Array): () => Promise<void> {
+    const bytesPerRow = Math.ceil(rect.width / 256) * 256;
+    const staging = this.device.createBuffer({ size: bytesPerRow * rect.height, usage: GPUBufferUsage.COPY_SRC, mappedAtCreation: true });
+    const padded = new Uint8Array(staging.getMappedRange());
+    for (let y = 0; y < rect.height; y++) padded.set(mask.subarray(y * rect.width, (y + 1) * rect.width), y * bytesPerRow);
+    staging.unmap();
+    encoder.copyBufferToTexture(
+      { buffer: staging, bytesPerRow },
+      { texture: this.strokeMask, origin: { x: rect.x, y: rect.y } },
+      [rect.width, rect.height],
+    );
+    return async () => staging.destroy();
+  }
 
   private clearPass(encoder: GPUCommandEncoder, texture: GPUTexture): void {
     encoder

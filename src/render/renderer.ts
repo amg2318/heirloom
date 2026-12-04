@@ -1,3 +1,4 @@
+import type { BrushTip } from '../brush/brushSettings';
 import type { Dab } from '../brush/dabs';
 import type { BlendMode, RGB } from '../document/blend';
 import type { Effect } from '../document/effects';
@@ -216,9 +217,17 @@ export interface Renderer {
    */
   compositeTiles(canvasId: CanvasId, level: number, rect: Rect): CompositeTile[];
 
-  /** Clear the stroke mask for a new stroke on `canvasId` (dab coordinates are that canvas's pixels). */
-  beginStroke(canvasId: CanvasId): void;
+  /**
+   * Clear the stroke mask for a new stroke on `canvasId` (dab coordinates are
+   * that canvas's pixels), whose dabs are stamped with `tip`.
+   */
+  beginStroke(canvasId: CanvasId, tip: BrushTip): void;
   addStrokeDabs(dabs: readonly Dab[]): void;
+  /**
+   * Instead of dabs, write a whole coverage mask into the stroke mask (the
+   * paint bucket): one byte per pixel of `rect` (canvas px), row by row.
+   */
+  setStrokeMask(rect: Rect, mask: Uint8Array): void;
   /** Replace the temporary predicted dabs ([] clears them). */
   setPredictedDabs(dabs: readonly Dab[]): void;
   /** Write `src tile + stroke mask` (clipped to the canvas) into each job's `dst` slot. */

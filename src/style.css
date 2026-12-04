@@ -1981,3 +1981,70 @@ body {
 .rename-buttons button:active {
   background: #000;
 }
+
+/* --- Brushes menu (Figma "drawing page (brush menu)", node 88:1472) -------------- */
+
+.brush-menu.menu {
+  left: calc(env(safe-area-inset-left) + var(--rail-right) + 19px);
+  width: min(291px, calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right) - var(--rail-right) - 33px));
+  max-height: min(631px, calc(100dvh - env(safe-area-inset-top) - var(--top-bar-height) - 20px - env(safe-area-inset-bottom)));
+}
+
+/* A header without a button: the title at the design's 19 px, the first card at 68 px. */
+.brush-menu.menu header {
+  min-height: 0;
+  padding: 19px 0 18px;
+}
+
+.brush-cards {
+  display: grid;
+  gap: 8px;
+}
+
+.panel .brush-card {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 84px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: var(--bar-button-bg);
+  color: #fff;
+  font: 400 12px/18px var(--page-font);
+  text-align: left;
+  overflow: hidden;
+}
+
+.panel .brush-card.active {
+  background: #163c62;
+}
+
+.brush-card > img {
+  position: absolute;
+  left: 18px; /* 44 px, centred where the design's 56 px icon was */
+  top: 20px;
+}
+
+.brush-card > span {
+  position: absolute;
+  left: 83px;
+  top: 11px;
+}
+
+/* The preview squiggle spans the design's 150 × 22 box at (83, 39), plus room for the stroke. */
+.brush-preview {
+  position: absolute;
+  left: 77px;
+  top: 34px;
+}
+
+.bucket-preview {
+  position: absolute;
+  left: 83px;
+  top: 42px;
+  width: 150px;
+  height: 25px;
+  border-radius: 8px;
+  background: #d9d9d9;
+}

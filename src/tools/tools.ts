@@ -1,25 +1,42 @@
-import { DEFAULT_BRUSH, type BrushSettings } from '../brush/brushSettings';
+import { DEFAULT_BRUSH, ROUND_TIP, type BrushSettings } from '../brush/brushSettings';
+import { BRUSH_IDS, presetSettings, type BrushId } from '../brush/brushPresets';
 import type { RGB } from '../document/blend';
 
-export type Tool = 'brush' | 'eraser' | 'eyedropper';
+/** 'fill' is the paint bucket: it fills with the brush colour at the selected brush's opacity. */
+export type Tool = 'brush' | 'eraser' | 'eyedropper' | 'fill';
 
 const MAX_RECENT_COLORS = 8;
 
 /**
- * The current tool and each tool's settings. Brush and eraser keep separate
- * size/opacity (like most paint apps); the colour belongs to the brush.
+ * The current tool and each tool's settings. Every brush in the Brushes
+ * menu and the eraser keep their own size/opacity (like most paint apps);
+ * the colour is shared by all brushes.
  */
 export class ToolState {
   current: Tool = 'brush';
   /** The tool to go back to after a one-off eyedropper pick. */
   private lastPaintingTool: Tool = 'brush';
-  readonly brush: BrushSettings = { ...DEFAULT_BRUSH, color: [...DEFAULT_BRUSH.color] };
-  readonly eraser: BrushSettings = { ...DEFAULT_BRUSH, diameter: 48, color: [0, 0, 0] };
+  /** The brush chosen in the Brushes menu. */
+  brushId: BrushId = 'ink';
+  readonly brushes: Record<BrushId, BrushSettings> = presetSettings(DEFAULT_BRUSH.color);
+  readonly eraser: BrushSettings = { ...DEFAULT_BRUSH, diameter: 48, color: [0, 0, 0], tip: ROUND_TIP };
   recentColors: RGB[] = [];
   private listeners: (() => void)[] = [];
 
   onChange(listener: () => void): void {
     this.listeners.push(listener);
+  }
+
+  /** The selected brush's settings. */
+  get brush(): BrushSettings {
+    return this.brushes[this.brushId];
+  }
+
+  /** Choose a brush in the Brushes menu (and the brush tool). */
+  selectBrush(id: BrushId): void {
+    this.brushId = id;
+    this.current = 'brush';
+    this.emit();
   }
 
   setTool(tool: Tool): void {
@@ -29,7 +46,7 @@ export class ToolState {
     this.emit();
   }
 
-  /** After picking a colour with the eyedropper tool, return to brush/eraser. */
+  /** After picking a colour with the eyedropper tool, return to the brush, eraser or bucket. */
   returnFromEyedropper(): void {
     if (this.current === 'eyedropper') this.setTool(this.lastPaintingTool);
   }
@@ -38,6 +55,7 @@ export class ToolState {
    * The painting tool in effect: the current tool, or, while the eyedropper
    * is selected, the tool it will return to. The brush panel shows this
    * tool's settings, so picking a colour never changes what the panel shows.
+   * The bucket counts as the brush: it fills at the selected brush's opacity.
    */
   get paintingTool(): 'brush' | 'eraser' {
     const tool = this.current === 'eyedropper' ? this.lastPaintingTool : this.current;
@@ -50,7 +68,7 @@ export class ToolState {
   }
 
   setColor(color: RGB): void {
-    this.brush.color = [...color];
+    for (const id of BRUSH_IDS) this.brushes[id].color = [...color];
     this.emit();
   }
 
