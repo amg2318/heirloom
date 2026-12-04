@@ -1,10 +1,11 @@
 import type { OverlayRect } from '../render/renderer';
 import type { Rect } from '../workspace/coords';
+import { GPU_COLORS } from './designTokens';
 
 const OUTLINE_DEVICE_PX = 2;
-const ACCENT: [number, number, number, number] = [0.04, 0.52, 1, 1]; // #0a84ff, opaque
+const ACCENT: [number, number, number, number] = [...GPU_COLORS.accent, 1]; // opaque
 /** Thicker amber outline that briefly marks a canvas an undo or redo just changed. */
-export const HIGHLIGHT = { devicePx: 5, color: [1, 0.72, 0.1, 1] as [number, number, number, number] };
+export const HIGHLIGHT = { devicePx: 5, color: [...GPU_COLORS.warning, 1] as [number, number, number, number] };
 
 /**
  * Four thin rectangles just outside a canvas's edges, so the outline of the

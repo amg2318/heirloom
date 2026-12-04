@@ -1,3 +1,5 @@
+import { GPU_COLORS } from './ui/designTokens';
+
 /**
  * Tunable limits. These are expected to change after measuring memory on the
  * iPad, so they live in one place.
@@ -66,8 +68,8 @@ export const INHERITANCE_DEPTH_WARNING = 8;
  */
 export const ARROW_STYLE = {
   opacity: { low: 0.3, medium: 0.6, full: 1 },
-  color: [0.04, 0.52, 1] as const, // accent blue, like the selection outline
-  missingColor: [0.95, 0.35, 0.2] as const, // source deleted: broken stub
+  color: GPU_COLORS.accent, // like the selection outline
+  missingColor: GPU_COLORS.danger, // source deleted: broken stub
   widthDevicePx: 6,
   headDevicePx: 22,
   gapDevicePx: 8,
