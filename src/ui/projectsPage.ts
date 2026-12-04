@@ -1,6 +1,6 @@
 import addIcon from '../assets/icons/drawing/add.png';
 import dividerLine from '../assets/icons/divider.svg';
-import logoPencil from '../assets/icons/logo-pencil.svg';
+import heirloomLogo from '../assets/icons/heirloom-logo.png';
 import moreOptionsIcon from '../assets/icons/drawing/more-options.png';
 import settingsIcon from '../assets/icons/drawing/settings.png';
 import { PROJECT_FILE_EXTENSION } from '../storage/archive';
@@ -57,7 +57,7 @@ export class ProjectsPage {
 
     const logo = document.createElement('div');
     logo.className = 'projects-logo';
-    logo.append(icon(logoPencil, 24, 24), 'Heirloom');
+    logo.append(icon(heirloomLogo, 24, 24), 'Heirloom');
 
     const newProject = document.createElement('button');
     newProject.type = 'button';
