@@ -48,6 +48,7 @@ export class ToolRail {
   private readonly redoButton: HTMLButtonElement;
   /** The settings the sliders edit (brush or eraser), from the last `update`. */
   private settings: BrushSettings | null = null;
+  private tool: Tool = 'brush';
   private readonly brushSettingsButton: HTMLButtonElement;
 
   constructor(private readonly actions: ToolRailActions) {
@@ -71,6 +72,7 @@ export class ToolRail {
       label: 'Size',
       ...SIZE,
       format: (v) => `${v}px`,
+      calloutLabel: () => (this.tool === 'eraser' ? 'Eraser size' : 'Brush size'),
       onInput: (v) => this.edit((s) => (s.diameter = v)),
     });
     this.opacity = new VerticalSlider({
@@ -134,6 +136,7 @@ export class ToolRail {
     this.showOpen(this.brushSettingsButton, state.brushSettingsOpen);
     this.swatch.style.background = rgbToHex(state.color);
     this.settings = state.settings;
+    this.tool = state.tool;
     this.size.setValue(state.settings.diameter);
     this.opacity.setValue(state.settings.opacity);
     this.element.classList.toggle('disabled', state.disabled);
