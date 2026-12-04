@@ -145,6 +145,8 @@ the colour swatch and the two slider bars.
 - Destructive: the first tap arms it (the label says what will happen, e.g. "Delete for good") and turns it
   `--color-danger`; the second tap acts.
 - Two side by side split the width (a 2-column grid, 6 px gap).
+- Labels are short verbs or nouns without a trailing "…", even when the button opens a file picker or asks
+  again.
 
 **List-menu item** (`.project-menu button`): a transparent full-width row, `--touch-target` tall,
 `--text-body`. Destructive items use `--color-danger-text`.

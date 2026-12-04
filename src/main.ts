@@ -921,14 +921,14 @@ async function main(): Promise<void> {
       else showBanner(how === 'downloaded' ? `Downloaded “${name}”.` : `Saved “${name}”.`);
     } catch (error) {
       if (!(error instanceof GestureExpiredError)) throw error;
-      showBanner(`“${name}” is ready.`, true, [{ label: 'Save…', run: () => void offerFile(bytes, name, type).catch(reportProjectError) }]);
+      showBanner(`“${name}” is ready.`, true, [{ label: 'Save', run: () => void offerFile(bytes, name, type).catch(reportProjectError) }]);
     }
   }
   /** Storage is full: say so, and offer the two ways to make room. */
   function showQuotaWarning(message: string): void {
     showBanner(message, true, [
       { label: 'Delete automatic versions', run: () => void deleteAutomaticVersions() },
-      { label: 'Projects…', run: showProjects },
+      { label: 'Projects', run: showProjects },
     ]);
   }
   async function deleteAutomaticVersions(): Promise<void> {

@@ -31,7 +31,8 @@ export class StorageSection {
   private readonly total = document.createElement('p');
   private readonly persistLine = document.createElement('div');
   private readonly devToggle = Object.assign(document.createElement('input'), { type: 'checkbox' });
-  private readonly deleteAll: HTMLButtonElement;
+  private readonly deleteAll: ConfirmButton;
+  private readonly deleteAuto: ConfirmButton;
 
   constructor(private readonly actions: StorageActions) {
     const s = actions;
@@ -61,8 +62,8 @@ export class StorageSection {
     );
     const row = document.createElement('div');
     row.className = 'button-row';
-    const deleteAuto = confirmButton('Delete automatic versions…', 'Delete them for good', s.deleteAutomaticVersions, 'Delete every automatic version of the open project that is not pinned, to free space');
-    row.append(deleteAuto, button('Clean up', s.collectGarbage, 'Remove data no version uses any more (this happens on its own too)'));
+    this.deleteAuto = confirmButton('Delete automatic versions', 'Delete them for good', s.deleteAutomaticVersions, 'Delete every automatic version of the open project that is not pinned, to free space');
+    row.append(this.deleteAuto.element, button('Clean up', s.collectGarbage, 'Remove data no version uses any more (this happens on its own too)'));
     this.element.append(row, this.importRow());
 
     this.element.append(Object.assign(document.createElement('h3'), { textContent: 'Testing' }));
@@ -73,8 +74,14 @@ export class StorageSection {
       s.setDevMode(this.devToggle.checked);
       this.refreshDevMode();
     });
-    this.deleteAll = confirmButton('Delete all data…', 'Delete everything for good', s.deleteAllData, 'For testing: delete every project, version and setting on this device and start fresh (the app reloads)');
-    this.element.append(devLabel, this.deleteAll);
+    this.deleteAll = confirmButton('Delete all data', 'Delete everything for good', s.deleteAllData, 'For testing: delete every project, version and setting on this device and start fresh (the app reloads)');
+    this.element.append(devLabel, this.deleteAll.element);
+  }
+
+  /** Back to how it opens: a delete that was asked once but not confirmed is forgotten. */
+  reset(): void {
+    this.deleteAuto.reset();
+    this.deleteAll.reset();
   }
 
   private importRow(): HTMLElement {
@@ -86,7 +93,7 @@ export class StorageSection {
     });
     const row = document.createElement('div');
     row.className = 'button-row';
-    row.append(button('Import project…', () => fileInput.click(), `Add a project from a ${PROJECT_FILE_EXTENSION} file (as a new project)`), fileInput);
+    row.append(button('Import project', () => fileInput.click(), `Add a project from a ${PROJECT_FILE_EXTENSION} file (as a new project)`), fileInput);
     return row;
   }
 
@@ -102,7 +109,7 @@ export class StorageSection {
 
   private refreshDevMode(): void {
     this.devToggle.checked = this.actions.devMode();
-    this.deleteAll.hidden = !this.devToggle.checked;
+    this.deleteAll.element.hidden = !this.devToggle.checked;
   }
 
   private async refreshPersistence(): Promise<void> {
@@ -156,14 +163,24 @@ export function button(text: string, onClick: () => void, title: string): HTMLBu
   return b;
 }
 
+export interface ConfirmButton {
+  readonly element: HTMLButtonElement;
+  /** Forget a first tap (call when its menu closes). */
+  reset(): void;
+}
+
 /** A button that asks again: the first tap turns it into `confirmLabel`, the second runs `run`. */
-export function confirmButton(label: string, confirmLabel: string, run: () => void, title: string): HTMLButtonElement {
+export function confirmButton(label: string, confirmLabel: string, run: () => void, title: string): ConfirmButton {
   let confirming = false;
-  const b = button(label, () => {
-    confirming = !confirming;
+  const show = (next: boolean): void => {
+    confirming = next;
     b.textContent = confirming ? confirmLabel : label;
     b.classList.toggle('danger', confirming);
-    if (!confirming) run();
+  };
+  const b = button(label, () => {
+    const confirmed = confirming;
+    show(!confirming);
+    if (confirmed) run();
   }, title);
-  return b;
+  return { element: b, reset: () => show(false) };
 }
