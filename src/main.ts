@@ -337,7 +337,7 @@ async function main(): Promise<void> {
         arrowControls.reset();
         picker.close();
       }
-      lastUsedBar.show(versionPreview.shown?.lastBrush ?? null);
+      lastUsedBar.show(versionPreview.shown);
       updateCompositeState();
       refreshUi();
     },
