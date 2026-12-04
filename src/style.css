@@ -1,14 +1,72 @@
+/* --- Design system tokens ----------------------------------------------------
+   Every colour, text style and corner in this file comes from here; see
+   docs/design-system.md for what each one is for. Values are the Figma
+   "version-control-prototypes" frames'. A new colour or text size is added
+   here first (and to the doc), never written inline: designSystem.test.ts
+   fails on a literal colour or font size anywhere else in this file. */
 :root {
   color-scheme: dark;
-  --panel-bg: rgba(28, 28, 30, 0.88);
-  --panel-fg: #f2f2f7;
-  --panel-muted: #a1a1aa;
-  --accent: #0a84ff;
-  --warn: #ff9f0a;
-  --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
-  --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-  /* The Projects page's font, also used by messages (banners). */
-  --page-font: 'Hiragino Sans', var(--font);
+
+  /* Surfaces, darkest to lightest. */
+  --color-surface: #1e1e20; /* top bar, tool rail, menus, dialogs, bottom bars, callouts, projects page */
+  --color-raised: #2b2b2e; /* cards and buttons on a surface; the workspace behind the canvases */
+  --color-field: #3a3a3c; /* text fields, dropdowns, slider tracks */
+  --color-pressed: #48484d; /* an icon button while pressed or on */
+  --color-selected: #163c62; /* the selected card (layer, canvas, version, brush) */
+  --color-ink: #000; /* a button inside a card while pressed */
+
+  /* Lines. */
+  --color-border: #555556; /* the outline of menus and dialogs */
+  --color-line: #808082; /* dividers, slider thumbs, control and card outlines */
+
+  /* Text and icons. */
+  --color-text: #fff; /* values, card titles, text on a colour */
+  --color-text-secondary: #c0c0c0; /* menu titles, labels, button text */
+  --color-text-faint: rgba(255, 255, 255, 0.65); /* canvas names that aren't selected */
+  --color-on-warning: #1c1c1e; /* text on the warning colour */
+
+  /* Colours with a meaning. */
+  --color-accent: #0086ff; /* on/active controls, slider fill, selection, arrows and handles */
+  --color-accent-faint: rgba(0, 134, 255, 0.85); /* the ring of a handle at rest */
+  --color-open: #2b69e3; /* the outline of a top-bar or rail button whose menu is open */
+  --color-danger: #b3261e; /* a destructive button, armed ("Delete for good") */
+  --color-danger-text: #ff6b61; /* a destructive item in a list menu */
+  --color-warning: #ff9f0a; /* messages (banners) and the off-screen undo pill */
+  --color-warning-faint: rgba(255, 159, 10, 0.2); /* the background of a notice in a menu */
+  --color-paper-preview: #d9d9d9; /* a stand-in for paper (the paint bucket's preview) */
+  --color-checker-light: #eee; /* the checkerboard behind transparent thumbnails */
+  --color-checker-dark: #bbb;
+
+  /* Overlays and shadows. */
+  --color-scrim: rgba(0, 0, 0, 0.5); /* behind a modal dialog */
+  --color-hover: rgba(255, 255, 255, 0.08); /* a transparent button while its menu is open */
+  --shadow-menu: 0 4px 4px rgba(0, 0, 0, 0.25); /* menus, dialogs */
+  --shadow-lifted: 0 6px 20px rgba(0, 0, 0, 0.5); /* something picked up or floating over the canvas */
+
+  /* Type: Hiragino Sans everywhere (the system font where it is missing); monospace only for numbers in the HUD. */
+  --font-ui: 'Hiragino Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --text-display: 500 24px/36px var(--font-ui); /* page titles (Projects), empty states */
+  --text-title: 400 20px/30px var(--font-ui); /* menu and dialog titles */
+  --text-large: 400 16px/24px var(--font-ui); /* top bar, projects page buttons and card names */
+  --text-body: 400 14px/21px var(--font-ui); /* menus, card titles, bars, callouts, messages */
+  --text-small: 400 12px/18px var(--font-ui); /* buttons, fields, labels, meta lines, canvas names, badges */
+  --text-mono: 400 11px/16px var(--font-mono); /* the HUD */
+
+  /* Corners. */
+  --radius-sm: 4px; /* menus, dialogs, the tool rail, buttons and fields, thumbnails */
+  --radius-md: 8px; /* cards, icon buttons, bottom bars, callouts, slider bars */
+  --radius-lg: 24px; /* project cards */
+  --radius-pill: 999px; /* badges and pills */
+
+  /* Sizes. */
+  --touch-target: 44px; /* the least a finger target may be */
+  --button-height: 34px; /* a text button */
+  --field-height: 31px; /* a text field or dropdown */
+
+  /* Layout: where the canvas area starts, below the top bar and right of the rail. */
+  --top-bar-height: 71px;
+  --rail-right: 78px;
 }
 
 html,
@@ -16,8 +74,8 @@ body {
   margin: 0;
   height: 100%;
   overflow: hidden;
-  background: #2b2b2e;
-  font-family: var(--font);
+  background: var(--color-raised);
+  font: var(--text-body);
   /* Block page-level gestures, selection and the iOS long-press callout. */
   overscroll-behavior: none;
   -webkit-user-select: none;
@@ -50,34 +108,33 @@ body {
 .fatal {
   pointer-events: auto;
   position: absolute;
-  background: var(--panel-bg);
-  color: var(--panel-fg);
-  border-radius: 14px;
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-  font-size: 14px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  border-radius: var(--radius-md);
+  font: var(--text-body);
 }
 
 [hidden] {
   display: none !important;
 }
 
+/* The text button everywhere: dark grey, light grey text (see docs/design-system.md, Button). */
 .panel button,
 .panel select {
-  font: inherit;
-  min-height: 44px;
-  min-width: 44px;
+  min-height: var(--button-height);
   padding: 0 12px;
   border: 0;
-  border-radius: 10px;
-  background: #3a3a3c;
-  color: var(--panel-fg);
+  border-radius: var(--radius-sm);
+  background: var(--color-raised);
+  color: var(--color-text-secondary);
+  font: var(--text-small);
   cursor: pointer;
 }
 
 .panel button:active,
 .panel button.active {
-  background: var(--accent);
+  background: var(--color-accent);
+  color: var(--color-text);
 }
 
 .panel button:disabled {
@@ -87,14 +144,11 @@ body {
 .panel input[type='range'] {
   width: 100%;
   min-height: 44px;
-  accent-color: var(--accent);
+  accent-color: var(--color-accent);
 }
 
 .panel input[type='checkbox'] {
   justify-self: start;
-  width: 24px;
-  height: 24px;
-  accent-color: var(--accent);
 }
 
 .panel .row {
@@ -107,9 +161,8 @@ body {
 .panel .row output {
   min-width: 3.4em;
   text-align: right;
-  font-family: var(--mono);
-  font-size: 12px;
-  color: var(--panel-muted);
+  font: var(--text-small);
+  color: var(--color-text-secondary);
 }
 
 .panel .buttons {
@@ -119,21 +172,13 @@ body {
 }
 
 .swatch {
-  border: 2px solid rgba(255, 255, 255, 0.7) !important;
+  border: 2px solid var(--color-line) !important;
   padding: 0 !important;
 }
 
 /* --- drawing page: top bar and tool rail ------------------------------------ */
 
-/* Sizes and colours from the Figma "drawing page" frames (834 × 1194 portrait, 1194 × 834 landscape). */
-:root {
-  --bar-bg: #1e1e20;
-  --bar-button-bg: #2b2b2e;
-  --bar-button-active: #48484d;
-  /* Where the canvas area starts: below the top bar, right of the rail. */
-  --top-bar-height: 71px;
-  --rail-right: 78px;
-}
+/* Sizes from the Figma "drawing page" frames (834 × 1194 portrait, 1194 × 834 landscape). */
 
 .icon-button {
   display: grid;
@@ -142,18 +187,18 @@ body {
   height: 44px;
   padding: 0;
   border: 0;
-  border-radius: 8px;
-  background: var(--bar-button-bg);
+  border-radius: var(--radius-md);
+  background: var(--color-raised);
   cursor: pointer;
 }
 
 .icon-button:active,
 .icon-button.active {
-  background: var(--bar-button-active);
+  background: var(--color-pressed);
 }
 
 .icon-button.open {
-  box-shadow: inset 0 0 0 2px #2b69e3; /* the design's 2 px blue border, without changing the size */
+  box-shadow: inset 0 0 0 2px var(--color-open); /* the design's 2 px blue border, without changing the size */
 }
 
 .icon-button:disabled {
@@ -184,8 +229,8 @@ body {
   box-sizing: content-box;
   display: flex;
   align-items: flex-start;
-  background: var(--bar-bg);
-  font-family: var(--page-font);
+  background: var(--color-surface);
+  font-family: var(--font-ui);
 }
 
 .top-bar-back {
@@ -196,23 +241,25 @@ body {
   padding: 0 0 0 13px;
   width: 133px;
   border: 0;
-  border-radius: 8px;
-  background: var(--bar-button-bg);
-  color: #c0c0c0;
-  font: 400 16px/24px var(--page-font);
+  border-radius: var(--radius-md);
+  background: var(--color-raised);
+  color: var(--color-text-secondary);
+  font: var(--text-large);
   cursor: pointer;
 }
 
 .top-bar-back:active {
-  background: var(--bar-button-active);
+  background: var(--color-pressed);
 }
 
 .top-bar-name {
   flex: 1;
   min-width: 0;
   margin-left: 20px;
-  color: #bdbdbd;
-  font: 500 16px/44px var(--page-font);
+  color: var(--color-text-secondary);
+  font: var(--text-large);
+  font-weight: 500;
+  line-height: 44px; /* centred in the bar's buttons */
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -236,8 +283,8 @@ body {
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  border-radius: 4px;
-  background: var(--bar-bg);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
   /* Never past the bottom of the screen: the size and opacity bars shrink first (see
      .vertical-slider); on a screen too short even for that, the rail scrolls. */
   max-height: calc(100dvh - env(safe-area-inset-top) - var(--top-bar-height) - 10px - env(safe-area-inset-bottom) - 10px);
@@ -265,8 +312,8 @@ body {
   position: relative;
   width: 47px;
   height: 137px;
-  border-radius: 8px;
-  background: var(--bar-button-bg);
+  border-radius: var(--radius-md);
+  background: var(--color-raised);
   touch-action: none;
   /* In the rail, the bars give up height when the screen is short, down to a still-usable 64 px. */
   flex: 0 1 137px;
@@ -279,8 +326,8 @@ body {
   left: 4px;
   width: 40px;
   height: 9px;
-  border-radius: 4px;
-  background: #808082;
+  border-radius: var(--radius-sm);
+  background: var(--color-line);
   pointer-events: none;
 }
 
@@ -292,10 +339,10 @@ body {
   align-items: center;
   margin-left: 11px; /* room for the arrow, which touches the rail */
   padding: 8px;
-  border-radius: 8px;
-  background: var(--bar-bg);
-  font: 400 14px/21px var(--page-font);
-  color: #fff;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  font: var(--text-body);
+  color: var(--color-text);
   white-space: nowrap;
   pointer-events: none;
   transform: translateY(-50%);
@@ -340,7 +387,7 @@ body {
 
 /* While a past version is shown: everything dimmed and off (Figma node 88:964). */
 .tool-rail.disabled {
-  background: rgba(30, 30, 32, 0.5);
+  background: color-mix(in srgb, var(--color-surface) 50%, transparent);
 }
 
 .tool-rail.disabled > * {
@@ -380,11 +427,7 @@ body {
   top: calc(env(safe-area-inset-top) + var(--top-bar-height) + 10px);
   max-height: calc(100dvh - 160px);
   overflow: auto;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
-}
-
-.popover-title {
-  font-weight: 600;
+  box-shadow: var(--shadow-menu);
 }
 
 .popover-body {
@@ -397,7 +440,7 @@ body {
   padding: 10px 14px;
   min-height: 24px;
   cursor: pointer;
-  color: var(--panel-muted);
+  color: var(--color-text-secondary);
 }
 
 /* Under their top-bar buttons (47 px wide, 12 px apart, 23 px from the right edge). */
@@ -429,15 +472,14 @@ body {
 }
 
 .color-picker canvas {
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   touch-action: none;
   display: block;
 }
 
 .picker-hex {
-  font-family: var(--mono);
-  font-size: 12px;
-  color: var(--panel-muted);
+  font: var(--text-small);
+  color: var(--color-text-secondary);
 }
 
 .picker-recents {
@@ -450,7 +492,7 @@ body {
 .picker-recents .swatch {
   width: 44px;
   height: 44px;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
 }
 
 /* --- layers --------------------------------------------------------------- */
@@ -468,8 +510,8 @@ body {
   height: 36px;
   min-height: 36px;
   padding: 0;
-  border-radius: 8px;
-  background: var(--bar-button-bg);
+  border-radius: var(--radius-md);
+  background: var(--color-raised);
 }
 
 .layers-add img {
@@ -488,13 +530,13 @@ body {
 
 /* A layer card: 249 × 84, blue and expanded while active. */
 .layer-row {
-  border-radius: 8px;
-  background: var(--bar-button-bg);
-  color: #fff;
+  border-radius: var(--radius-md);
+  background: var(--color-raised);
+  color: var(--color-text);
 }
 
 .layer-row.active {
-  background: #163c62;
+  background: var(--color-selected);
 }
 
 .layer-row.hidden-layer .layer-name,
@@ -505,7 +547,7 @@ body {
 .layer-row.dragging {
   position: relative;
   z-index: 1;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+  box-shadow: var(--shadow-lifted);
 }
 
 .layer-main {
@@ -526,11 +568,11 @@ body {
 .thumbnail {
   width: 45px;
   height: 49px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   flex: none;
   object-fit: contain;
   /* Checkerboard so transparency is visible. */
-  background: repeating-conic-gradient(#bbb 0% 25%, #eee 0% 50%) 50% / 12px 12px;
+  background: repeating-conic-gradient(var(--color-checker-dark) 0% 25%, var(--color-checker-light) 0% 50%) 50% / 12px 12px;
 }
 
 .layer-name {
@@ -539,7 +581,7 @@ body {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font: 400 14px/21px var(--page-font);
+  font: var(--text-body);
 }
 
 /* 24 px icon, 10 px from the card's left edge, in a 44 px-tall target. */
@@ -579,8 +621,8 @@ body {
   height: 16px;
   margin: 0;
   box-sizing: border-box;
-  border: 1.5px solid #c0c0c0;
-  border-radius: 4px;
+  border: 1.5px solid var(--color-text-secondary);
+  border-radius: var(--radius-sm);
   pointer-events: none;
 }
 
@@ -597,7 +639,7 @@ body {
   display: grid;
   gap: 6px;
   padding: 1px 18px 13px 13px;
-  font: 400 12px/18px var(--page-font);
+  font: var(--text-small);
 }
 
 .layer-label {
@@ -645,15 +687,15 @@ body {
   box-sizing: border-box;
   padding: 0 8px;
   border: 0;
-  border-radius: 4px;
-  background: #3a3a3c;
-  color: #fff;
+  border-radius: var(--radius-sm);
+  background: var(--color-field);
+  color: var(--color-text);
   font: inherit;
 }
 
 .layer-details output {
   font: inherit;
-  color: #fff;
+  color: var(--color-text);
 }
 
 /* The layer menu's slider (layer opacity, brush settings): blue up to the thumb, as in the
@@ -674,9 +716,9 @@ body {
 .fill-slider::-webkit-slider-runnable-track {
   height: 8px;
   box-sizing: border-box;
-  border: 1px solid #858585;
-  border-radius: 4px;
-  background: linear-gradient(to right, #0086ff var(--fill), #3a3a3c var(--fill));
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+  background: linear-gradient(to right, var(--color-accent) var(--fill), var(--color-field) var(--fill));
 }
 
 .fill-slider::-webkit-slider-thumb {
@@ -685,26 +727,26 @@ body {
   height: 16px;
   margin-top: -5px;
   box-sizing: border-box;
-  border: 1px solid #858585;
+  border: 1px solid var(--color-line);
   border-radius: 50%;
-  background: #0086ff;
+  background: var(--color-accent);
 }
 
 .fill-slider::-moz-range-track {
   height: 8px;
   box-sizing: border-box;
-  border: 1px solid #858585;
-  border-radius: 4px;
-  background: linear-gradient(to right, #0086ff var(--fill), #3a3a3c var(--fill));
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+  background: linear-gradient(to right, var(--color-accent) var(--fill), var(--color-field) var(--fill));
 }
 
 .fill-slider::-moz-range-thumb {
   width: 16px;
   height: 16px;
   box-sizing: border-box;
-  border: 1px solid #858585;
+  border: 1px solid var(--color-line);
   border-radius: 50%;
-  background: #0086ff;
+  background: var(--color-accent);
 }
 
 .panel .layer-select {
@@ -715,10 +757,10 @@ body {
   min-height: 31px;
   margin: 0;
   padding: 0 24px 0 8px;
-  border-radius: 4px;
-  background: #3a3a3c url('./assets/icons/drawing/chevron-down.svg') no-repeat right 8px center;
-  color: #fff;
-  font: 400 12px/18px var(--page-font);
+  border-radius: var(--radius-sm);
+  background: var(--color-field) url('./assets/icons/drawing/chevron-down.svg') no-repeat right 8px center;
+  color: var(--color-text);
+  font: var(--text-small);
 }
 
 .layer-actions {
@@ -730,14 +772,14 @@ body {
 .panel .layer-actions button {
   min-height: 34px;
   padding: 8px 12px;
-  border-radius: 4px;
-  background: var(--bar-bg);
-  color: #c0c0c0;
-  font: 400 12px/18px var(--page-font);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  font: var(--text-small);
 }
 
 .panel .layer-actions button:active {
-  background: #000;
+  background: var(--color-ink);
 }
 
 .paper-row {
@@ -747,7 +789,7 @@ body {
   gap: 8px;
   min-height: 44px;
   padding: 12px 0 0;
-  color: #c0c0c0;
+  color: var(--color-text-secondary);
 }
 
 .paper-row input {
@@ -758,7 +800,6 @@ body {
 
 .paper-row .eye {
   background: transparent !important;
-  font-size: 18px;
 }
 
 /* --- HUD, loupe, messages -------------------------------------------------- */
@@ -768,9 +809,7 @@ body {
   left: calc(env(safe-area-inset-left) + var(--rail-right) + 10px);
   margin: 0;
   padding: 0 12px 10px;
-  font-family: var(--mono);
-  font-size: 11px;
-  line-height: 1.45;
+  font: var(--text-mono);
   /* Let pen strokes pass through the HUD onto the canvas (except its toggle). */
   pointer-events: none;
 }
@@ -792,8 +831,8 @@ body {
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--panel-fg);
-  font: inherit;
+  color: var(--color-text);
+  font: var(--text-small);
   font-weight: 600;
   text-align: left;
   pointer-events: auto;
@@ -807,8 +846,8 @@ body {
   width: 80px;
   height: 80px;
   border-radius: 50%;
-  border: 14px solid #888;
-  box-shadow: 0 0 0 2px #fff, 0 4px 16px rgba(0, 0, 0, 0.5);
+  border: 14px solid var(--color-line);
+  box-shadow: 0 0 0 2px var(--color-text), var(--shadow-lifted);
   pointer-events: none;
 }
 
@@ -818,20 +857,14 @@ body {
   bottom: calc(env(safe-area-inset-bottom) + 16px);
   transform: translateX(-50%);
   padding: 10px 16px;
-  color: var(--warn);
-  font-family: var(--page-font);
+  color: var(--color-warning);
+  font-family: var(--font-ui);
   max-width: min(560px, calc(100vw - 40px));
 }
 
 .fatal {
   position: fixed;
   white-space: pre-wrap;
-}
-
-@media (max-width: 700px) {
-  .hud {
-    font-size: 9px;
-  }
 }
 
 /* --- canvas labels (constant size, above each canvas) ------------------------ */
@@ -855,8 +888,8 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font: 400 12px/18px var(--page-font);
-  color: rgba(255, 255, 255, 0.65);
+  font: var(--text-small);
+  color: var(--color-text-faint);
   pointer-events: auto;
   touch-action: none;
   cursor: grab;
@@ -870,7 +903,7 @@ body {
 }
 
 .canvas-label.active {
-  color: #fff;
+  color: var(--color-text);
   font-weight: 600;
 }
 
@@ -906,8 +939,8 @@ body {
   display: grid;
   gap: 8px;
   padding: 4px 18px 16px 13px;
-  font: 400 12px/18px var(--page-font);
-  color: #fff;
+  font: var(--text-small);
+  color: var(--color-text);
 }
 
 .canvas-details .canvas-wide + .canvas-field-label,
@@ -919,14 +952,14 @@ body {
 .panel .canvas-details button {
   min-height: 34px;
   padding: 8px 12px;
-  border-radius: 4px;
-  background: var(--bar-bg);
-  color: #c0c0c0;
-  font: 400 12px/18px var(--page-font);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  font: var(--text-small);
 }
 
 .panel .canvas-details button:active {
-  background: #000;
+  background: var(--color-ink);
 }
 
 .size-picker {
@@ -949,7 +982,7 @@ body {
   width: 100%;
   height: 34px;
   padding: 0 12px;
-  color: #c0c0c0;
+  color: var(--color-text-secondary);
 }
 
 .canvas-anchor {
@@ -970,12 +1003,12 @@ body {
   height: 32px;
   min-height: 32px;
   padding: 0;
-  border-radius: 8px;
-  background: var(--bar-button-bg);
+  border-radius: var(--radius-md);
+  background: var(--color-raised);
 }
 
 .panel .canvas-details .anchor-grid button.active {
-  background: #0086ff;
+  background: var(--color-accent);
 }
 
 /* --- undo / redo indicator for off-screen canvases ------------------------- */
@@ -991,11 +1024,12 @@ body {
   min-height: 44px;
   padding: 0 14px;
   border: 0;
-  border-radius: 22px;
-  background: rgba(255, 184, 26, 0.92);
-  color: #1c1c1e;
-  font: 600 13px/1 system-ui, sans-serif;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  border-radius: var(--radius-pill);
+  background: var(--color-warning);
+  color: var(--color-on-warning);
+  font: var(--text-body);
+  font-weight: 600;
+  box-shadow: var(--shadow-lifted);
   cursor: pointer;
 }
 
@@ -1034,14 +1068,14 @@ body {
   position: absolute;
   inset: 14px;
   border-radius: 50%;
-  border: 2px solid rgba(10, 132, 255, 0.85);
-  background: rgba(30, 30, 32, 0.9);
+  border: 2px solid var(--color-accent-faint);
+  background: var(--color-surface);
 }
 
 .connect-handle:hover::after,
 .connect-handle.active::after,
 .arrow-grip::after {
-  background: #0a84ff;
+  background: var(--color-accent);
 }
 
 .dependents-badge {
@@ -1050,10 +1084,10 @@ body {
   top: 0;
   translate: -100% 0; /* right edge at the given point */
   padding: 2px 8px;
-  border-radius: 10px;
-  background: #0a84ff;
-  color: #fff;
-  font: 400 11px/18px var(--page-font);
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  color: var(--color-text);
+  font: var(--text-small);
   white-space: nowrap;
   pointer-events: none;
 }
@@ -1086,13 +1120,13 @@ body {
 /* --- Inherited block (layers panel) ------------------------------------------ */
 
 .block-row {
-  border: 1px dashed rgba(255, 255, 255, 0.25);
+  border: 1px dashed var(--color-line);
 }
 
 .block-summary,
 .block-mode {
-  font-size: 12px;
-  color: var(--panel-muted);
+  font: var(--text-small);
+  color: var(--color-text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -1102,8 +1136,8 @@ body {
   grid-template-columns: 1fr;
   gap: 6px;
   padding: 12px 13px 13px;
-  color: #c0c0c0;
-  font: 400 12px/18px var(--page-font);
+  color: var(--color-text-secondary);
+  font: var(--text-small);
 }
 
 .panel .block-inherit select {
@@ -1112,19 +1146,16 @@ body {
   height: 31px;
   min-height: 31px;
   padding: 0 24px 0 8px;
-  border-radius: 4px;
-  background: #3a3a3c url('./assets/icons/drawing/chevron-down.svg') no-repeat right 8px center;
-  color: #fff;
+  border-radius: var(--radius-sm);
+  background: var(--color-field) url('./assets/icons/drawing/chevron-down.svg') no-repeat right 8px center;
+  color: var(--color-text);
   font: inherit;
 }
 
 .block-details h3 {
   margin: 8px 0 0;
-  font-size: 12px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--panel-muted);
+  font: var(--text-small);
+  color: var(--color-text-secondary);
 }
 
 .block-grid {
@@ -1136,21 +1167,17 @@ body {
 
 .block-grid input[type='number'] {
   min-width: 0;
-  min-height: 36px;
+  min-height: var(--field-height);
   font: inherit;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   padding: 0 8px;
-  background: #3a3a3c;
-  color: var(--panel-fg);
+  background: var(--color-field);
+  color: var(--color-text);
 }
 
 .block-details select {
   min-width: 0;
-}
-
-.panel button.danger {
-  background: #6b2a24;
 }
 
 /* --- Block-transform mode ---------------------------------------------------- */
@@ -1158,7 +1185,7 @@ body {
 /* Layer-transform mode reuses the block's handles and bar. Its outline is drawn here (the
    block's is drawn by the renderer), with a stem up to the rotate handle (ROTATE_OFFSET_PX). */
 .layer-transform .block-transform-body {
-  outline: 2px solid #0a84ff;
+  outline: 2px solid var(--color-accent);
 }
 
 .layer-transform .block-transform-body::before {
@@ -1168,7 +1195,7 @@ body {
   top: -36px;
   width: 2px;
   height: 36px;
-  background: #0a84ff;
+  background: var(--color-accent);
 }
 
 /* The layer's content while it is being transformed (positioned by a CSS matrix). */
@@ -1212,8 +1239,8 @@ body {
   content: '';
   position: absolute;
   inset: 15px;
-  border: 2px solid #0a84ff;
-  background: #fff;
+  border: 2px solid var(--color-accent);
+  background: var(--color-text);
 }
 
 .block-transform-handle.corner {
@@ -1269,10 +1296,10 @@ body {
   align-items: center;
   gap: 8px;
   padding: 8px;
-  border-radius: 8px;
-  background: var(--bar-bg);
-  font: 400 14px/21px var(--page-font);
-  color: #fff;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  font: var(--text-body);
+  color: var(--color-text);
   pointer-events: auto;
   white-space: nowrap;
 }
@@ -1289,20 +1316,20 @@ body {
   min-height: 34px;
   min-width: 0;
   padding: 8px 12px;
-  border-radius: 4px;
-  background: var(--bar-button-bg);
-  color: #c0c0c0;
-  font: 400 12px/18px var(--page-font);
+  border-radius: var(--radius-sm);
+  background: var(--color-raised);
+  color: var(--color-text-secondary);
+  font: var(--text-small);
 }
 
 .panel.block-transform-bar button:active,
 .panel.arrow-bar button:active,
 .panel.arrow-picker-hint button:active {
-  background: #000;
+  background: var(--color-ink);
 }
 
 .panel.block-transform-bar button.active {
-  background: #0086ff;
+  background: var(--color-accent);
   font-weight: 600;
 }
 
@@ -1327,96 +1354,14 @@ body {
 .block-transform-divider {
   width: 1px;
   height: 31.5px;
-  background: #808082;
+  background: var(--color-line);
 }
 
 /* --- history (Phase 4) ---------------------------------------------------- */
 
-.history {
-  top: calc(env(safe-area-inset-top) + var(--top-bar-height) + 10px);
-  right: calc(env(safe-area-inset-right) + 10px);
-  width: min(340px, calc(100vw - 20px));
-  max-height: calc(100dvh - 160px);
-  overflow: auto;
-  padding: 0 10px 10px;
-}
-
-.history header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 0 8px 4px;
-}
-
-.history h2 {
-  font-size: 15px;
-  margin: 0;
-}
-
-.history ol {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.history-empty {
-  color: var(--panel-muted);
-  margin: 8px 4px;
-}
-
-.version-row {
-  border-radius: 10px;
-}
-
-.version-row.active {
-  background: rgba(10, 132, 255, 0.25);
-}
-
-.version-summary {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 56px;
-  padding: 6px 8px;
-  cursor: pointer;
-}
-
-.version-summary img {
-  width: 72px;
-  height: 48px;
-  object-fit: contain;
-  background: #1c1c1e;
-  border-radius: 6px;
-  flex: none;
-}
-
-.version-name {
-  font-size: 13px;
-}
-
-.version-meta {
-  font-size: 11px;
-  color: var(--panel-muted);
-}
-
-.version-details {
-  display: grid;
-  gap: 8px;
-  padding: 0 8px 10px;
-}
-
-.version-details input[type='text'] {
-  font: inherit;
-  min-height: 40px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 8px;
-  background: #2c2c2e;
-  color: var(--panel-fg);
-}
-
 .panel button.danger {
-  background: #b3261e;
+  background: var(--color-danger);
+  color: var(--color-text);
 }
 
 .storage-settings {
@@ -1427,35 +1372,35 @@ body {
 }
 
 .storage-settings h3 {
-  font-size: 13px;
   margin: 8px 0 0;
-  color: var(--panel-muted);
-  font-weight: 600;
+  color: var(--color-text-secondary);
+  font: var(--text-body);
 }
 
 .storage-notice {
   margin: 0;
   padding: 8px 10px;
-  border-radius: 8px;
-  background: rgba(255, 159, 10, 0.2);
-  font-size: 13px;
+  border-radius: var(--radius-md);
+  background: var(--color-warning-faint);
+  font: var(--text-small);
 }
 
 .retention-field {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font: var(--text-small);
 }
 
 .retention-field input {
   width: 4.5em;
-  min-height: 40px;
+  height: var(--field-height);
+  box-sizing: border-box;
   padding: 0 8px;
   border: 0;
-  border-radius: 8px;
-  background: #2c2c2e;
-  color: var(--panel-fg);
+  border-radius: var(--radius-sm);
+  background: var(--color-field);
+  color: var(--color-text);
   font: inherit;
 }
 
@@ -1466,31 +1411,33 @@ body {
 }
 
 .banner-actions button {
-  min-height: 40px;
+  min-height: var(--button-height);
   padding: 0 12px;
   border: 0;
-  border-radius: 8px;
-  background: #3a3a3c;
-  color: var(--panel-fg);
-  font: inherit;
+  border-radius: var(--radius-sm);
+  background: var(--color-raised);
+  color: var(--color-text-secondary);
+  font: var(--text-small);
+  cursor: pointer;
+}
+
+.banner-actions button:active {
+  background: var(--color-accent);
+  color: var(--color-text);
 }
 
 /* --- Projects page (Figma: "projects page" vertical / horizontal / empty state) --- */
 
 .projects-page {
-  --page-bg: #1e1e20;
-  --card-bg: #2b2b2e;
-  --card-line: #767676;
-  --page-text: #bdbdbd;
   position: fixed;
   inset: 0;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
   pointer-events: auto;
-  background: var(--page-bg);
-  color: var(--page-text);
-  font-family: var(--page-font);
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  font-family: var(--font-ui);
   /* 54 px margins as in the design (834 px wide in portrait, 1194 px in landscape). */
   padding: calc(env(safe-area-inset-top) + 31px) calc(env(safe-area-inset-right) + 54px)
     calc(env(safe-area-inset-bottom) + 54px) calc(env(safe-area-inset-left) + 54px);
@@ -1504,10 +1451,9 @@ body {
   display: flex;
   align-items: center;
   margin-left: -4px;
-  font-size: 16px;
-  font-weight: 700;
-  line-height: 24px;
-  color: #dedede;
+  font: var(--text-large);
+  font-weight: 600;
+  color: var(--color-text);
 }
 
 .projects-title-row {
@@ -1520,9 +1466,7 @@ body {
 
 .projects-title-row h1 {
   margin: 0;
-  font-size: 24px;
-  font-weight: 500;
-  line-height: 36px;
+  font: var(--text-display);
 }
 
 .projects-actions {
@@ -1535,10 +1479,10 @@ body {
   align-items: center;
   height: 44px;
   border: 0;
-  border-radius: 8px;
-  background: var(--card-bg);
-  color: #c0c0c0;
-  font: 400 16px/24px var(--page-font);
+  border-radius: var(--radius-md);
+  background: var(--color-raised);
+  color: var(--color-text-secondary);
+  font: var(--text-large);
   cursor: pointer;
 }
 
@@ -1575,8 +1519,6 @@ body {
   max-height: calc(100dvh - 200px);
   overflow: auto;
   padding: 4px 10px 12px;
-  font-family: var(--font);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
 }
 
 .projects-settings .storage-settings {
@@ -1602,8 +1544,8 @@ body {
   width: 219px;
   height: 308px;
   box-sizing: border-box;
-  border: 2px solid var(--card-line);
-  border-radius: 24px;
+  border: 2px solid var(--color-line);
+  border-radius: var(--radius-lg);
 }
 
 .project-open {
@@ -1611,7 +1553,7 @@ body {
   display: grid;
   place-items: center;
   border: 0;
-  border-radius: 22px 22px 0 0;
+  border-radius: calc(var(--radius-lg) - 2px) calc(var(--radius-lg) - 2px) 0 0; /* inside the 2 px outline */
   background: transparent;
   cursor: pointer;
 }
@@ -1631,9 +1573,9 @@ body {
   height: 84px;
   margin: 0 -2px -2px;
   box-sizing: border-box;
-  border: 2px solid var(--card-line);
-  border-radius: 0 0 24px 24px;
-  background: var(--card-bg);
+  border: 2px solid var(--color-line);
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  background: var(--color-raised);
   padding: 0 0 0 14px;
   cursor: pointer;
 }
@@ -1641,13 +1583,12 @@ body {
 .project-text {
   flex: 1;
   min-width: 0;
-  font-weight: 500;
 }
 
 .project-name {
   overflow: hidden;
-  font-size: 16px;
-  line-height: 24px;
+  font: var(--text-large);
+  font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1655,8 +1596,8 @@ body {
 .project-meta {
   margin-top: 5px;
   overflow: hidden;
-  font-size: 12px;
-  line-height: 18px;
+  font: var(--text-small);
+  font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1668,10 +1609,11 @@ body {
   margin: -2px 0;
   padding: 0 6px;
   border: 0;
-  border-radius: 6px;
-  background: var(--page-bg);
-  color: var(--panel-fg);
-  font: 500 16px var(--page-font);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: var(--text-large);
+  font-weight: 500;
   -webkit-user-select: text;
   user-select: text;
 }
@@ -1685,13 +1627,13 @@ body {
   height: 44px;
   margin-right: -2px;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   background: transparent;
   cursor: pointer;
 }
 
 .project-more[aria-expanded='true'] {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--color-hover);
 }
 
 .project-menu {
@@ -1702,17 +1644,27 @@ body {
   gap: 2px;
   min-width: 190px;
   padding: 6px;
-  font-family: var(--font);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
 }
 
+/* The projects page's pop-ups look like the drawing page's menus. */
+.projects-settings,
+.project-menu {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-menu);
+  color: var(--color-text-secondary);
+}
+
+/* A list menu's items: full-width rows, a finger's height. */
 .project-menu button {
+  min-height: var(--touch-target);
   text-align: left;
   background: transparent;
+  font: var(--text-body);
 }
 
 .project-menu button.destructive {
-  color: #ff6b61;
+  color: var(--color-danger-text);
 }
 
 .projects-empty {
@@ -1721,8 +1673,7 @@ body {
   display: grid;
   place-items: center;
   margin: 0;
-  font-size: 24px;
-  font-weight: 500;
+  font: var(--text-display);
   pointer-events: none;
 }
 
@@ -1740,14 +1691,14 @@ body {
   overflow: hidden auto;
   overscroll-behavior: contain;
   padding: 0 20px 20px; /* + the 1 px border = the design's 21 px */
-  border: 1px solid #555556;
-  border-radius: 4px;
-  background: var(--bar-bg);
-  box-shadow: 0 4px 4px rgba(0, 0, 0, 0.25);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-menu);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
-  color: #c0c0c0;
-  font: 400 14px/21px var(--page-font);
+  color: var(--color-text-secondary);
+  font: var(--text-body);
 }
 
 /* The menus on the right, under their top-bar buttons: the design's 291 px, narrower when the
@@ -1777,8 +1728,8 @@ body {
 .menu h2,
 .menu .popover-title {
   margin: 0;
-  color: #c0c0c0;
-  font: 400 20px/30px var(--page-font);
+  color: var(--color-text-secondary);
+  font: var(--text-title);
 }
 
 /* Menus without a header element: their title gets the header's spacing. */
@@ -1789,8 +1740,8 @@ body {
 
 .menu h3 {
   margin: 14px 0 6px;
-  color: #c0c0c0;
-  font: 400 14px/21px var(--page-font);
+  color: var(--color-text-secondary);
+  font: var(--text-body);
   text-transform: none;
   letter-spacing: 0;
 }
@@ -1802,14 +1753,14 @@ body {
 
 .menu summary {
   padding: 10px 0;
-  color: #c0c0c0;
+  color: var(--color-text-secondary);
 }
 
 .menu output,
 .menu .row output {
   min-width: 0;
-  color: #fff;
-  font: 400 12px/18px var(--page-font);
+  color: var(--color-text);
+  font: var(--text-small);
 }
 
 /* Rows, as in the layer card: the label above its slider or dropdown (a value, a button
@@ -1817,8 +1768,8 @@ body {
 .menu .row {
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 6px;
-  color: #fff;
-  font: 400 12px/18px var(--page-font);
+  color: var(--color-text);
+  font: var(--text-small);
 }
 
 .menu .row > span:first-child {
@@ -1835,33 +1786,33 @@ body {
 
 .menu .block-grid {
   grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
-  font: 400 12px/18px var(--page-font);
+  font: var(--text-small);
 }
 
 /* Buttons: like the layer card's actions, but on the menu's background. */
 .menu button {
-  min-height: 36px;
+  min-height: var(--button-height);
   padding: 0 12px;
-  border-radius: 4px;
-  background: var(--bar-button-bg);
-  color: #c0c0c0;
-  font: 400 12px/18px var(--page-font);
+  border-radius: var(--radius-sm);
+  background: var(--color-raised);
+  color: var(--color-text-secondary);
+  font: var(--text-small);
 }
 
 .menu header button {
-  min-height: 36px;
-  border-radius: 8px;
+  min-height: var(--button-height);
+  border-radius: var(--radius-md);
 }
 
 .menu button:active,
 .menu button.active {
-  background: #0086ff;
-  color: #fff;
+  background: var(--color-accent);
+  color: var(--color-text);
 }
 
-/* Inside a card (#2b2b2e or the blue selected card), buttons take the menu's darker colour. */
+/* Inside a card (var(--color-raised) or the blue selected card), buttons take the menu's darker colour. */
 .menu li button {
-  background: var(--bar-bg);
+  background: var(--color-surface);
 }
 
 .menu select {
@@ -1872,10 +1823,10 @@ body {
   min-height: 31px;
   padding: 0 24px 0 8px;
   border: 0;
-  border-radius: 4px;
-  background: #3a3a3c url('./assets/icons/drawing/chevron-down.svg') no-repeat right 8px center;
-  color: #fff;
-  font: 400 12px/18px var(--page-font);
+  border-radius: var(--radius-sm);
+  background: var(--color-field) url('./assets/icons/drawing/chevron-down.svg') no-repeat right 8px center;
+  color: var(--color-text);
+  font: var(--text-small);
 }
 
 .menu input[type='text'],
@@ -1886,29 +1837,29 @@ body {
   box-sizing: border-box;
   padding: 0 8px;
   border: 0;
-  border-radius: 4px;
-  background: #3a3a3c;
-  color: #fff;
-  font: 400 12px/18px var(--page-font);
+  border-radius: var(--radius-sm);
+  background: var(--color-field);
+  color: var(--color-text);
+  font: var(--text-small);
 }
 
 .menu input[type='range'] {
-  accent-color: #0086ff;
+  accent-color: var(--color-accent);
 }
 
-/* The layers menu's checkbox: a 16 px rounded box, ticked with the design's check. */
-.menu input[type='checkbox'] {
+/* The checkbox everywhere: the layers menu's 16 px rounded box, ticked with the design's check. */
+.panel input[type='checkbox'] {
   -webkit-appearance: none;
   appearance: none;
   width: 16px;
   height: 16px;
   margin: 0;
   box-sizing: border-box;
-  border: 1.5px solid #c0c0c0;
-  border-radius: 4px;
+  border: 1.5px solid var(--color-text-secondary);
+  border-radius: var(--radius-sm);
 }
 
-.menu input[type='checkbox']:checked {
+.panel input[type='checkbox']:checked {
   border: 0;
   background: url('./assets/icons/drawing/check.svg') no-repeat center / 16px 16px;
 }
@@ -1916,6 +1867,9 @@ body {
 /* Lists of cards (canvases, versions), like the layer cards. */
 .canvases.menu ol,
 .history.menu ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
@@ -1923,9 +1877,9 @@ body {
 
 .canvases.menu .canvas-row,
 .history.menu .version-row {
-  border-radius: 8px;
-  background: var(--bar-button-bg);
-  color: #fff;
+  border-radius: var(--radius-md);
+  background: var(--color-raised);
+  color: var(--color-text);
 }
 
 /* A canvas card: 249 × 53 with its name, blue and open while selected. */
@@ -1934,22 +1888,24 @@ body {
   align-items: center;
   height: 53px;
   padding: 0 16px;
-  font-size: 14px;
+  font: var(--text-body);
   cursor: pointer;
 }
 
 .canvases.menu .canvas-row.active,
 .history.menu .version-row.active {
-  background: #163c62;
+  background: var(--color-selected);
 }
 
 .history.menu .version-meta {
-  color: #b9b9b9;
-  font: 400 12px/18px var(--page-font);
+  color: var(--color-text-secondary);
+  font: var(--text-small);
 }
 
 /* A version card: 249 × 93 — thumbnail, when it was saved and how. */
 .history.menu .version-summary {
+  display: flex;
+  cursor: pointer;
   align-items: flex-start;
   gap: 13px;
   min-height: 0;
@@ -1957,18 +1913,21 @@ body {
 }
 
 .history.menu .version-summary img {
+  flex: none;
+  object-fit: contain;
   width: 65px;
   height: 56px;
-  border-radius: 4px;
-  background: var(--bar-bg);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
 }
 
 .history.menu .version-name {
-  font: 400 14px/21px var(--page-font);
+  font: var(--text-body);
 }
 
 /* The open card: Notes, then Restore and Pin side by side, then Delete (16 px between sections). */
 .history.menu .version-details {
+  display: grid;
   gap: 16px;
   padding: 0 15px 16px 16px;
 }
@@ -1976,8 +1935,8 @@ body {
 .history.menu .version-notes {
   display: grid;
   gap: 8px;
-  color: #fff;
-  font: 400 12px/18px var(--page-font);
+  color: var(--color-text);
+  font: var(--text-small);
 }
 
 .history.menu .version-actions {
@@ -1996,8 +1955,8 @@ body {
 }
 
 .history.menu .version-details button.danger {
-  background: #b3261e;
-  color: #fff;
+  background: var(--color-danger);
+  color: var(--color-text);
 }
 
 .history.menu header button {
@@ -2006,8 +1965,11 @@ body {
   padding: 8px;
 }
 
+/* A quiet line of text in a menu (no versions yet, storage totals). */
 .history-empty {
-  font-size: 12px;
+  margin: 8px 4px;
+  color: var(--color-text-secondary);
+  font: var(--text-small);
 }
 
 /* Small menus keep their own width. */
@@ -2029,27 +1991,27 @@ body {
   box-sizing: border-box;
   margin: auto;
   padding: 15px 27px 19px 20px; /* + the 1 px border = the design's 16 / 28 / 20 / 21 px */
-  border: 1px solid #555556;
-  border-radius: 4px;
-  background: var(--bar-bg);
-  box-shadow: 0 4px 4px rgba(0, 0, 0, 0.25);
-  color: #c0c0c0;
-  font: 400 12px/18px var(--page-font);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-menu);
+  color: var(--color-text-secondary);
+  font: var(--text-small);
 }
 
 .rename-dialog::backdrop {
-  background: rgba(0, 0, 0, 0.5);
+  background: var(--color-scrim);
 }
 
 .rename-dialog h2 {
   margin: 0 0 16px;
-  font: 400 20px/30px var(--page-font);
+  font: var(--text-title);
 }
 
 .rename-field {
   display: grid;
   gap: 8px;
-  color: #fff;
+  color: var(--color-text);
 }
 
 .rename-field input {
@@ -2057,10 +2019,10 @@ body {
   box-sizing: border-box;
   padding: 0 9px;
   border: 0;
-  border-radius: 4px;
-  background: #3a3a3c;
-  color: #fff;
-  font: 400 12px/18px var(--page-font);
+  border-radius: var(--radius-sm);
+  background: var(--color-field);
+  color: var(--color-text);
+  font: var(--text-small);
 }
 
 .rename-buttons {
@@ -2074,15 +2036,15 @@ body {
   min-height: 34px;
   padding: 8px 12px;
   border: 0;
-  border-radius: 4px;
-  background: var(--bar-button-bg);
-  color: #c0c0c0;
-  font: 400 12px/18px var(--page-font);
+  border-radius: var(--radius-sm);
+  background: var(--color-raised);
+  color: var(--color-text-secondary);
+  font: var(--text-small);
   cursor: pointer;
 }
 
 .rename-buttons button:active {
-  background: #000;
+  background: var(--color-ink);
 }
 
 /* --- Brushes menu (Figma "drawing page (brush menu)", node 88:1472) -------------- */
@@ -2111,16 +2073,16 @@ body {
   height: 84px;
   padding: 0;
   border: 0;
-  border-radius: 8px;
-  background: var(--bar-button-bg);
-  color: #fff;
-  font: 400 12px/18px var(--page-font);
+  border-radius: var(--radius-md);
+  background: var(--color-raised);
+  color: var(--color-text);
+  font: var(--text-small);
   text-align: left;
   overflow: hidden;
 }
 
 .panel .brush-card.active {
-  background: #163c62;
+  background: var(--color-selected);
 }
 
 .brush-card > img {
@@ -2148,6 +2110,6 @@ body {
   top: 42px;
   width: 150px;
   height: 25px;
-  border-radius: 8px;
-  background: #d9d9d9;
+  border-radius: var(--radius-md);
+  background: var(--color-paper-preview);
 }
