@@ -5,6 +5,7 @@ import {
   manifestPath,
   newId,
   objectPath,
+  parseLastBrush,
   recordTileHashes,
   thumbnailPath,
   validateManifest,
@@ -211,6 +212,8 @@ function parseIndex(bytes: Uint8Array | undefined): ArchiveIndex {
       id: String(v.id), manifestId: v.manifestId, name: v.name.slice(0, 200), createdAt: v.createdAt, kind: v.kind, pinned: v.pinned,
       thumbnail: typeof v.thumbnail === 'string' && /^[\w-]+\.png$/.test(v.thumbnail) ? v.thumbnail : null,
       ...(v.reason === 'session-ended' || v.reason === 'active-time' || v.reason === 'before-restore' ? { reason: v.reason } : {}),
+      ...(typeof v.note === 'string' ? { note: v.note.slice(0, 1000) } : {}),
+      ...(parseLastBrush(v.lastBrush) ? { lastBrush: parseLastBrush(v.lastBrush) } : {}),
     })),
   };
 }

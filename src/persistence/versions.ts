@@ -26,6 +26,19 @@ export function versionName(kind: VersionEntry['kind'], reason: VersionEntry['re
   return `Autosave ${when}`;
 }
 
+/** The note a new version starts with: why an automatic version was made (manual versions start empty). */
+export function defaultNote(kind: VersionEntry['kind'], reason: VersionEntry['reason']): string {
+  if (kind === 'manual') return '';
+  if (reason === 'session-ended') return 'Session ended';
+  if (reason === 'before-restore') return 'Before restore';
+  return 'Autosave';
+}
+
+/** A version's notes as shown: versions made before notes existed show their default note. */
+export function versionNote(v: VersionEntry): string {
+  return v.note ?? defaultNote(v.kind, v.reason);
+}
+
 /**
  * The head edit that adds `version` (manifestId null = the manifest of the
  * commit it goes with) and applies retention to automatic versions.
@@ -45,6 +58,7 @@ export function newVersion(kind: VersionEntry['kind'], reason: VersionEntry['rea
     ...(reason ? { reason } : {}),
     pinned: false,
     thumbnail,
+    note: defaultNote(kind, reason),
   };
 }
 

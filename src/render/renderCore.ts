@@ -567,6 +567,7 @@ export class RenderCore {
         paper: paperRgba(c),
         depth: arrows.depth(c.id),
         deferUpdates: strokeInProgress && block !== undefined && !needs.has(c.id),
+        hidden: c.hidden,
         isPaperOnly: (key) =>
           !(bounds && intersect(tileRect(key), bounds)) &&
           c.sources.every((s) => !s.tiles.has(key)) &&
@@ -653,7 +654,7 @@ export class RenderCore {
       return need;
     };
     for (const c of this.canvases) {
-      const r = intersect(c.placement, visible);
+      const r = !c.hidden && intersect(c.placement, visible);
       if (r) needOf(c.id).shown = { level: viewLevel, rect: { x: r.x - c.placement.x, y: r.y - c.placement.y, width: r.width, height: r.height } };
     }
     for (const read of this.compositeReads.slice(0, TILE_READBACKS_PER_FRAME)) {

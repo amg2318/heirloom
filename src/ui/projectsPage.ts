@@ -136,6 +136,7 @@ export class ProjectsPage {
     this.settings.hidden = !open;
     this.settingsButton.setAttribute('aria-expanded', String(open));
     if (open) void this.refresh();
+    else this.storage.reset();
   }
 
   private closeMenu(): void {
@@ -236,12 +237,12 @@ export class ProjectsPage {
         this.render();
       }, 'Rename this project'),
       item('Duplicate', done(() => this.actions.duplicate(p)), 'Copy this project, with its versions'),
-      item('Export…', done(() => this.actions.exportFile(p, true)), `Save this project, with its versions, as a ${PROJECT_FILE_EXTENSION} file`),
-      item('Export without history…', done(() => this.actions.exportFile(p, false)), `Save only the current state of this project as a ${PROJECT_FILE_EXTENSION} file`),
+      item('Export', done(() => this.actions.exportFile(p, true)), `Save this project, with its versions, as a ${PROJECT_FILE_EXTENSION} file`),
+      item('Export without history', done(() => this.actions.exportFile(p, false)), `Save only the current state of this project as a ${PROJECT_FILE_EXTENSION} file`),
     );
     const remove = this.confirmingDelete
       ? item('Delete for good', done(() => this.actions.remove(p)), 'Delete this project and all its versions: this cannot be undone')
-      : item('Delete…', () => {
+      : item('Delete', () => {
           this.confirmingDelete = true;
           this.render();
         }, 'Delete this project');

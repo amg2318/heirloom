@@ -28,7 +28,7 @@ async function setup() {
   };
   await save(1);
   await storage.updateHead(
-    { versions: [{ id: 'v-1', manifestId: null, name: 'First', createdAt: 1, kind: 'manual', pinned: true, thumbnail: 'v-1.png' }] },
+    { versions: [{ id: 'v-1', manifestId: null, name: 'First', createdAt: 1, kind: 'manual', pinned: true, thumbnail: 'v-1.png', note: 'Sky done', lastBrush: { tool: 'brush', brushId: 'ink', size: 24 } }] },
     { name: 'v-1.png', bytes: new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0]) },
   );
   await save(2);
@@ -52,7 +52,7 @@ describe('project files', () => {
     expect(await firstByte(storage, imported.id)).toBe(2);
     expect(await firstByte(storage, imported.id, true)).toBe(1);
     const head = (await storage.openProject(imported.id)).head!;
-    expect(head.versions[0]).toMatchObject({ name: 'First', pinned: true });
+    expect(head.versions[0]).toMatchObject({ name: 'First', pinned: true, note: 'Sky done', lastBrush: { tool: 'brush', brushId: 'ink', size: 24 } });
     expect(head.versions[0]!.id).not.toBe('v-1');
     expect(await storage.readThumbnail(head.versions[0]!.thumbnail!)).not.toBeNull();
     expect((await storage.listProjects()).length).toBe(2); // the original is untouched

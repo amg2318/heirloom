@@ -21,7 +21,7 @@ import { applyRetention, type RetentionRules } from './retention';
 import { ActiveTime, addVersionEdit, newVersion, workingCopyUnversioned } from './versions';
 import { renderWorkspaceThumbnail } from './workspaceThumbnail';
 import { DEFAULT_RETENTION } from './storageSettings';
-import type { HeadRecord, VersionEntry } from '../storage/format';
+import type { HeadRecord, LastBrush, VersionEntry } from '../storage/format';
 import type { HeadEdit } from '../storage/service';
 
 /**
@@ -72,6 +72,33 @@ export const QUOTA_MESSAGE = 'Storage is full: your latest changes are not saved
  */
 const LOCK_WAIT_MS = 2000;
 
+/** A version's canvases, loaded beside the workspace to be looked at (see `loadVersionPreview`). */
+export interface VersionPreview {
+  version: VersionEntry;
+  /** Back to front; ids are PREVIEW_PREFIX + version id + ":" + canvas id. */
+  canvases: PaintDocument[];
+  /** Each canvas's saved previews, to seed into the renderer so it shows at once (null: none saved). */
+  previews: { canvasId: string; tiles: PreviewTile[] | null }[];
+  /** Let go of the canvases' tiles. */
+  release(): void;
+}
+
+/**
+ * Canvas ids of a version being previewed start with this, so they never
+ * clash with the workspace's. The version's id follows, so two versions'
+ * canvases are different canvases to the renderer too (it never shows one
+ * version's composite for another's).
+ */
+export const PREVIEW_PREFIX = 'preview:';
+
+/** A record with its canvas id, and the canvas its block links to, moved into the version's preview ids. */
+function previewRecord(record: CanvasRecord, version: VersionEntry): CanvasRecord {
+  const id = (canvasId: string): string => `${PREVIEW_PREFIX}${version.id}:${canvasId}`;
+  const block = record.inherited;
+  const inherited = block?.source.kind === 'linked' ? { ...block, source: { ...block.source, canvasId: id(block.source.canvasId) } } : block;
+  return { ...record, id: id(record.id), inherited };
+}
+
 export class ProjectSession {
   readonly hashes: TileHashes;
   readonly backing: DiskTileBackingStore;
@@ -104,6 +131,8 @@ export class ProjectSession {
    */
   onLockFreed: ((id: ProjectId) => void) | null = null;
   private activeTime = new ActiveTime(0, VERSIONS.activeInputWindowMs);
+  /** The tool of the last stroke or fill in this session (saved with the head; null: none yet). */
+  private lastBrush: LastBrush | null = null;
   /** Version operations in progress (one at a time, so each edits the latest version list). */
   private busy: Promise<unknown> = Promise.resolve();
 
@@ -116,7 +145,9 @@ export class ProjectSession {
       // The tile is kept in memory instead, so nothing is lost yet; but saving will fail the same way.
       if (isQuotaError(error)) this.setStatus({ state: 'error', message: QUOTA_MESSAGE, quota: true });
     };
-    renderer.onCompositeChanged = (canvasId) => this.saver.previewsDirty.add(canvasId);
+    renderer.onCompositeChanged = (canvasId) => {
+      if (!canvasId.startsWith(PREVIEW_PREFIX)) this.saver.previewsDirty.add(canvasId);
+    };
     this.saver = new ProjectSaver({
       workspace,
       hashes: this.hashes,
@@ -124,7 +155,10 @@ export class ProjectSession {
       readLayerTiles: (ids) => renderer.readLayerTiles(ids),
       readPreviewTiles: (canvasId) => renderer.readPreviewTiles(canvasId),
       view: () => deps.view(),
-      headExtras: () => ({ activeMsSinceVersion: Math.round(this.activeTime.ms) }),
+      headExtras: () => ({
+        activeMsSinceVersion: Math.round(this.activeTime.ms),
+        ...(this.lastBrush ? { lastBrush: this.lastBrush } : {}),
+      }),
     });
     this.scheduler = new AutosaveScheduler(async () => {
       // While the page is hidden, every second counts (it may be closed for good): skip the previews.
@@ -208,6 +242,7 @@ export class ProjectSession {
     const { storage, workspace } = this.deps;
     const opened = await storage.openProject(id);
     this.project = opened.info;
+    this.lastBrush = opened.head?.lastBrush ?? null;
     localStorage.setItem(LAST_PROJECT_KEY, id);
     const copy = await storage.readProject(null);
     if (!copy && this.readOnly) {
@@ -263,6 +298,41 @@ export class ProjectSession {
   }
 
   /**
+   * A version's canvases, to look at without changing the workspace. They
+   * are built in the workspace's tile store (tiles the working copy also has
+   * are shared, not loaded again) under `preview:` ids, so the renderer keeps
+   * them apart from the live canvases. Null if they don't fit in tile memory.
+   * Call `release()` when done.
+   */
+  async loadVersionPreview(version: VersionEntry): Promise<VersionPreview | null> {
+    const { workspace, renderer, storage } = this.deps;
+    const copy = await storage.readProject(version.manifestId);
+    if (!copy) throw new Error('This version has no saved state');
+    const fresh: TileId[] = [];
+    const docs: PaintDocument[] = [];
+    const release = (): void => {
+      for (const doc of docs) for (const layer of doc.layers) for (const id of layer.tiles.values()) workspace.store.release(id);
+      docs.length = 0;
+    };
+    for (const record of copy.records) {
+      const doc = canvasFromRecord(previewRecord(record, version), workspace.store, this.hashes, (tileId) => fresh.push(tileId));
+      if (!doc) {
+        release();
+        return null;
+      }
+      docs.push(doc);
+    }
+    renderer.adoptStoredTiles(fresh);
+    const previews = await Promise.all(copy.records.map((r) => this.loadPreviews(r)));
+    return {
+      version,
+      canvases: docs,
+      previews: previews.map((tiles, i) => ({ canvasId: docs[i]!.id, tiles })),
+      release,
+    };
+  }
+
+  /**
    * A canvas's saved preview tiles, ready to seed into the renderer: every
    * pinned tile of its size (transparent where none was stored). Null if
    * the record has none (it was saved before its previews were ready).
@@ -293,6 +363,11 @@ export class ProjectSession {
     if (this.activeTime.ms < VERSIONS.autoAfterActiveMin * 60 * 1000) return;
     this.activeTime.reset(); // also stops a second trigger while this one runs
     void this.saveVersion('auto', 'active-time').catch((error: unknown) => console.error('Automatic version failed:', error));
+  }
+
+  /** A stroke or fill was made with this tool: saved with the working copy, and copied into the next version. */
+  noteBrush(brush: LastBrush): void {
+    this.lastBrush = brush;
   }
 
   /**
@@ -345,6 +420,10 @@ export class ProjectSession {
 
   async renameVersion(id: string, name: string): Promise<void> {
     await this.editVersions((versions) => versions.map((v) => (v.id === id ? { ...v, name } : v)));
+  }
+
+  async setVersionNote(id: string, note: string): Promise<void> {
+    await this.editVersions((versions) => versions.map((v) => (v.id === id ? { ...v, note } : v)));
   }
 
   async pinVersion(id: string, pinned: boolean): Promise<void> {
@@ -443,6 +522,8 @@ export class ProjectSession {
     const head = this.saver.head;
     if (!head) return null;
     const version = newVersion(kind, reason, at, null, null); // null: the working manifest when the worker applies it
+    const lastBrush = this.lastBrush ?? head.lastBrush; // what this session knows, else what the working copy recorded
+    if (lastBrush) version.lastBrush = lastBrush;
     const png = await renderWorkspaceThumbnail(
       records.map((r, i) => ({ placement: r, paper: r.paper, paperVisible: r.paperVisible, preview: level4[i] ?? null })),
       VERSIONS.thumbnailPx,

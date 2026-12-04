@@ -1,5 +1,5 @@
 import type { RGB } from '../document/blend';
-import type { CanvasRecord, HeadRecord, ManifestId, ProjectId, ProjectInfo, RootManifest, VersionEntry } from './format';
+import type { CanvasRecord, HeadRecord, LastBrush, ManifestId, ProjectId, ProjectInfo, RootManifest, VersionEntry } from './format';
 import { newId } from './format';
 import { exportArchive, readArchive } from './archive';
 import { GarbageCollector, type SweepProgress } from './gc';
@@ -24,6 +24,7 @@ export interface HeadEdit {
   working?: ManifestId;
   versions?: (Omit<VersionEntry, 'manifestId'> & { manifestId: ManifestId | null })[];
   activeMsSinceVersion?: number;
+  lastBrush?: LastBrush;
 }
 
 export interface CommitMessage {
@@ -300,6 +301,7 @@ function applyEdit(head: HeadRecord, edit: HeadEdit, newManifest: ManifestId | n
   const next = { ...head };
   if (edit.working !== undefined) next.working = edit.working;
   if (edit.activeMsSinceVersion !== undefined) next.activeMsSinceVersion = edit.activeMsSinceVersion;
+  if (edit.lastBrush !== undefined) next.lastBrush = edit.lastBrush;
   if (edit.versions) {
     next.versions = edit.versions.map((v) => {
       const manifestId = v.manifestId ?? newManifest;

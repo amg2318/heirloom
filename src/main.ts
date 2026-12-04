@@ -41,7 +41,10 @@ import { CanvasLabels } from './ui/canvasLabels';
 import { CanvasPanel } from './ui/canvasPanel';
 import { HIGHLIGHT, selectionOutline } from './ui/selectionOutline';
 import { ArrowControls } from './ui/arrowControls';
-import { depthWarning } from './ui/arrows';
+import { arrowLines, arrowQuads, depthWarning } from './ui/arrows';
+import { watchOutsideTaps } from './ui/outsideTap';
+import { VersionPreviewMode } from './app/versionPreview';
+import { LastUsedBar } from './ui/lastUsedBar';
 import { BlockTransformMode } from './ui/blockTransformMode';
 import { LayerTransformMode } from './ui/layerTransformMode';
 import type { OverlayShape } from './render/renderer';
@@ -124,14 +127,20 @@ async function main(): Promise<void> {
     framePending = false;
     const start = performance.now();
     const canvasPxPerDevicePx = 1 / (view.scale * window.devicePixelRatio);
-    const selected = active()?.doc;
-    const overlay: OverlayShape[] = arrowControls.overlay(selected?.id ?? null, canvasPxPerDevicePx);
-    if (selected) overlay.push(...selectionOutline(selected.placement, canvasPxPerDevicePx));
-    overlay.push(...blockTransform.overlay(canvasPxPerDevicePx));
-    if (highlighted && workspace.hasCanvas(highlighted)) {
-      overlay.push(...selectionOutline(workspace.canvas(highlighted).placement, canvasPxPerDevicePx, HIGHLIGHT));
+    const preview = versionPreview.canvases;
+    if (preview) {
+      // A past version: its arrows, read-only, and nothing selected.
+      renderer.setOverlay(arrowControls.shown ? arrowQuads(arrowLines(preview, canvasPxPerDevicePx), new Map(), canvasPxPerDevicePx) : []);
+    } else {
+      const selected = active()?.doc;
+      const overlay: OverlayShape[] = arrowControls.overlay(selected?.id ?? null, canvasPxPerDevicePx);
+      if (selected) overlay.push(...selectionOutline(selected.placement, canvasPxPerDevicePx));
+      overlay.push(...blockTransform.overlay(canvasPxPerDevicePx));
+      if (highlighted && workspace.hasCanvas(highlighted)) {
+        overlay.push(...selectionOutline(workspace.canvas(highlighted).placement, canvasPxPerDevicePx, HIGHLIGHT));
+      }
+      renderer.setOverlay(overlay);
     }
-    renderer.setOverlay(overlay);
     const info = renderer.render({
       workspaceToClip: docToClipMatrix(view, cssWidth, cssHeight),
       visible: visibleWorkspaceRect(view, cssWidth, cssHeight),
@@ -154,8 +163,10 @@ async function main(): Promise<void> {
         historyBytes: workspace.stats().historyBytes,
       });
     }
-    labels.update(workspace.canvases, workspace.activeCanvasId, view, cssWidth, cssHeight);
+    if (preview) labels.update(preview, null, view, cssWidth, cssHeight);
+    else labels.update(workspace.canvases, workspace.activeCanvasId, view, cssWidth, cssHeight);
     arrowControls.update(view, cssWidth, cssHeight);
+    arrowControls.element.hidden ||= versionPreview.active; // no handles on a version being looked at
     blockTransform.update(view);
     layerTransform.update(view);
     if (info.moreWork) requestFrame();
@@ -187,11 +198,13 @@ async function main(): Promise<void> {
   });
 
   function undo(): void {
+    if (versionPreview.active) return; // the workspace isn't shown
     const activeBefore = workspace.activeCanvasId;
     showWhereChanged(workspace.undo(), '↶', activeBefore);
   }
 
   function redo(): void {
+    if (versionPreview.active) return;
     const activeBefore = workspace.activeCanvasId;
     showWhereChanged(workspace.redo(), '↷', activeBefore);
   }
@@ -305,21 +318,45 @@ async function main(): Promise<void> {
   let liveStroke: ActiveStroke | null = null;
   function updateCompositeState(): void {
     const hidden = layerTransform.hiddenLayer;
-    renderer.setCanvases(
-      workspace.canvases.map((doc) =>
-        buildCanvasState(doc, liveStroke?.canvasId === doc.id ? liveStroke : null, hidden?.canvasId === doc.id ? hidden.layerId : null),
-      ),
+    const live = workspace.canvases.map((doc) =>
+      buildCanvasState(doc, liveStroke?.canvasId === doc.id ? liveStroke : null, hidden?.canvasId === doc.id ? hidden.layerId : null),
     );
+    const preview = versionPreview.canvases;
+    // A past version is drawn instead of the workspace, whose canvases stay built (hidden) to come back at once.
+    renderer.setCanvases(preview ? [...live.map((c) => ({ ...c, hidden: true })), ...preview.map((doc) => buildCanvasState(doc, null))] : live);
     requestFrame();
   }
+  const versionPreview = new VersionPreviewMode({
+    load: (version) => project.loadVersionPreview(version),
+    seed: (canvasId, tiles) => void renderer.seedPreviews(canvasId, tiles),
+    changed() {
+      if (versionPreview.active) {
+        // Nothing of the workspace can be edited meanwhile.
+        blockTransform.stop();
+        layerTransform.done();
+        arrowControls.reset();
+        picker.close();
+      }
+      lastUsedBar.show(versionPreview.shown);
+      updateCompositeState();
+      refreshUi();
+    },
+    failed(error) {
+      if (error) reportVersionError(error);
+      else showBanner('Not enough tile memory to show this version. Restore it to work on it.');
+    },
+  });
+  const lastUsedBar = new LastUsedBar();
   const thumbnails = new Thumbnails(workspace, renderer, requestFrame);
   const labels = new CanvasLabels(() => view, {
     select: (id) => {
+      if (!workspace.hasCanvas(id)) return; // a label of a version being looked at
       arrowControls.select(null);
       if (id !== blockTransform.canvasId) blockTransform.stop();
       workspace.setActiveCanvas(id);
     },
     zoomTo: (id) => {
+      if (!workspace.hasCanvas(id)) return;
       workspace.setActiveCanvas(id);
       zoomToCanvas(id);
     },
@@ -425,6 +462,7 @@ async function main(): Promise<void> {
       strokes.begin(sample);
       if (liveStroke) project.scheduler.strokeStarted();
       project.noteActivity();
+      noteBrush();
     },
     strokeMove(samples, predicted) {
       metrics.noteInput(samples, samples[samples.length - 1]?.timeStamp ?? performance.now());
@@ -446,19 +484,31 @@ async function main(): Promise<void> {
     palmRejected() {
       metrics.counters.palmRejections++;
     },
-    eyedropperActive: () => tools.current === 'eyedropper',
+    eyedropperActive: () => tools.current === 'eyedropper' && !versionPreview.active,
     eyedropper(phase, screen) {
+      if (versionPreview.active && phase === 'start') return; // a hold while looking at a version
       sampleColor(phase, screen);
       if (phase === 'end') tools.returnFromEyedropper();
     },
     // Strokes are off in block-transform mode: presses then pan, as on empty space.
-    canDrawAt: (p) => !blockTransform.active && !layerTransform.active && hitTest(workspace.canvases, p) !== null,
-    emptySpacePress: (p) => arrowControls.pressAt(p),
+    // Strokes are off in block-transform mode and while a past version is shown: presses then pan, as on empty space.
+    canDrawAt: (p) => !versionPreview.active && !blockTransform.active && !layerTransform.active && hitTest(workspace.canvases, p) !== null,
+    emptySpacePress: (p) => {
+      if (!versionPreview.active) arrowControls.pressAt(p);
+    },
     tap(fingers) {
       if (fingers === 2) undo();
       else redo();
     },
   });
+
+  /** Remember the tool of this stroke or fill: versions show it as "Last used". */
+  function noteBrush(): void {
+    const tool = tools.current;
+    if (tool === 'brush') project.noteBrush({ tool, brushId: tools.brushId, size: Math.round(tools.brush.diameter) });
+    else if (tool === 'eraser') project.noteBrush({ tool, size: Math.round(tools.eraser.diameter) });
+    else if (tool === 'fill') project.noteBrush({ tool });
+  }
 
   // --- eyedropper: samples what is on screen (all visible layers + paper) ------------
 
@@ -612,6 +662,7 @@ async function main(): Promise<void> {
   );
 
   const selectTool = (tool: Tool): void => {
+    if (versionPreview.active) return;
     blockTransform.stop(); // choosing a tool means "I want to draw again"
     layerTransform.done();
     tools.setTool(tool);
@@ -707,10 +758,15 @@ async function main(): Promise<void> {
         const kept = before ? `Your previous state is kept as “${before.name}”.` : 'Your previous state was already a version.';
         showBanner(`Restored “${v.name}”. ${kept} Undo history was cleared.`);
       }, reportVersionError),
-    rename: (v, name) => void project.renameVersion(v.id, name).catch(reportVersionError),
+    setNote: (v, note) => void project.setVersionNote(v.id, note).catch(reportVersionError),
     pin: (v, pinned) => void project.pinVersion(v.id, pinned).catch(reportVersionError),
     remove: (v) => void project.deleteVersion(v.id).then(() => showBanner(`Deleted “${v.name}”.`), reportVersionError),
     thumbnail: (v) => project.versionThumbnail(v),
+    preview: (v) => void versionPreview.show(v),
+  });
+  // Tapping anywhere but the menu (or the top bar, whose buttons switch menus) closes it, back to the current state.
+  watchOutsideTaps(() => [historyPanel.element, topBar.element], () => {
+    if (historyPanel.visible) togglePanel(historyPanel);
   });
   project.onVersions = (versions) => historyPanel.setVersions(versions);
   // A read-only project that no other page has open any more: reload it from disk (with what that tab saved) and save here.
@@ -837,6 +893,7 @@ async function main(): Promise<void> {
    */
   async function switchProject(task: () => Promise<ViewTransform | undefined | null>): Promise<boolean> {
     arrowControls.reset(); // a half-made arrow belongs to the project being left
+    historyPanel.deselect(); // so does a version being looked at
     try {
       const saved = await task();
       if (saved !== null) {
@@ -864,14 +921,14 @@ async function main(): Promise<void> {
       else showBanner(how === 'downloaded' ? `Downloaded “${name}”.` : `Saved “${name}”.`);
     } catch (error) {
       if (!(error instanceof GestureExpiredError)) throw error;
-      showBanner(`“${name}” is ready.`, true, [{ label: 'Save…', run: () => void offerFile(bytes, name, type).catch(reportProjectError) }]);
+      showBanner(`“${name}” is ready.`, true, [{ label: 'Save', run: () => void offerFile(bytes, name, type).catch(reportProjectError) }]);
     }
   }
   /** Storage is full: say so, and offer the two ways to make room. */
   function showQuotaWarning(message: string): void {
     showBanner(message, true, [
       { label: 'Delete automatic versions', run: () => void deleteAutomaticVersions() },
-      { label: 'Projects…', run: showProjects },
+      { label: 'Projects', run: showProjects },
     ]);
   }
   async function deleteAutomaticVersions(): Promise<void> {
@@ -936,6 +993,7 @@ async function main(): Promise<void> {
       brushSettingsOpen: brushPanel.visible,
       canUndo: workspace.history.canUndo,
       canRedo: workspace.history.canRedo,
+      disabled: versionPreview.active,
     });
     settingsPanel.update({ projectName: project.project?.name ?? '', arrowsShown: arrowControls.shown });
     layersPanel.update();
@@ -1025,15 +1083,19 @@ async function main(): Promise<void> {
     );
   }
 
-  ui.append(undoIndicator.element, labels.element, arrowControls.element, blockTransform.element, layerTransform.element, topBar.element, toolRail.element, picker.element, brushPanel.element, brushMenu.element, settingsPanel.element, exportMenu.element, layersPanel.element, canvasPanel.element, historyPanel.element, projectsPage.element, hud.element, loupe.element, banner, blockTransform.bar, layerTransform.bar);
+  ui.append(undoIndicator.element, labels.element, arrowControls.element, blockTransform.element, layerTransform.element, topBar.element, toolRail.element, picker.element, brushPanel.element, brushMenu.element, settingsPanel.element, exportMenu.element, layersPanel.element, canvasPanel.element, historyPanel.element, projectsPage.element, hud.element, loupe.element, lastUsedBar.element, banner, blockTransform.bar, layerTransform.bar);
   refreshUi();
 
   installShortcuts({
     undo,
     redo,
     selectTool,
-    resizeBrush: (factor) => tools.adjustSize(factor),
-    newLayer: () => active()?.addLayer(),
+    resizeBrush: (factor) => {
+      if (!versionPreview.active) tools.adjustSize(factor);
+    },
+    newLayer: () => {
+      if (!versionPreview.active) active()?.addLayer();
+    },
     zoomBy: (factor) => setView(zoomAt(view, { x: cssWidth / 2, y: cssHeight / 2 }, factor)),
     zoomToActualSize: () => setView(zoomAt(view, { x: cssWidth / 2, y: cssHeight / 2 }, 1 / view.scale)), // 100% = one canvas pixel per CSS pixel, as in Figma and the HUD
     fitAll: () => setView(fitAll()),

@@ -59,6 +59,12 @@ export interface CanvasRenderState {
    * a different object means the block changed.
    */
   inherited?: InheritedBlock | null;
+  /**
+   * Kept but not drawn (absent = drawn): its composites stay built, so it
+   * shows at once when drawn again (the workspace while a past version is
+   * shown in its place).
+   */
+  hidden?: boolean;
 }
 
 /** A flat-coloured rectangle in workspace coordinates (premultiplied RGBA), drawn above all canvases. */

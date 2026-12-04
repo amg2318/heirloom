@@ -1,10 +1,13 @@
+import calloutArrow from '../assets/icons/drawing/callout-arrow.svg';
+
 /**
  * A vertical bar with a horizontal thumb, as in the drawing page's tool rail
  * (brush size and opacity). The top of the bar is the largest value.
  *
  * The slider works in a 0..1 position; `toValue` and `toPosition` map that to
  * the setting (e.g. a log scale for brush size). Drag anywhere on the bar, or
- * use the arrow keys when it has focus.
+ * use the arrow keys when it has focus. While pressed, a callout beside the
+ * bar shows the exact value (Figma "size callout", node 88:2237).
  */
 export interface VerticalSliderOptions {
   label: string;
@@ -14,6 +17,8 @@ export interface VerticalSliderOptions {
   toPosition(value: number): number;
   /** Text read out by screen readers and shown as the tooltip, e.g. "12px". */
   format(value: number): string;
+  /** The callout's name for the value, e.g. "Brush size" (default: `label`). */
+  calloutLabel?(): string;
   onInput(value: number): void;
 }
 
@@ -26,6 +31,9 @@ export class VerticalSlider {
   readonly element: HTMLElement;
   private readonly thumb: HTMLElement;
   private position = 0;
+  private value = 0;
+  /** Shown while the bar is pressed (null: not pressed). */
+  private callout: HTMLElement | null = null;
 
   constructor(private readonly options: VerticalSliderOptions) {
     this.element = document.createElement('div');
@@ -40,8 +48,11 @@ export class VerticalSlider {
 
     this.element.addEventListener('pointerdown', (e) => {
       this.element.setPointerCapture(e.pointerId);
+      this.openCallout();
       this.dragTo(e.clientY);
     });
+    // Fires after pointerup or pointercancel.
+    this.element.addEventListener('lostpointercapture', () => this.closeCallout());
     this.element.addEventListener('pointermove', (e) => {
       if (this.element.hasPointerCapture(e.pointerId)) this.dragTo(e.clientY);
     });
@@ -81,6 +92,40 @@ export class VerticalSlider {
     this.element.setAttribute('aria-valuenow', String(value));
     this.element.setAttribute('aria-valuetext', text);
     this.element.title = `${this.options.label}: ${text}`;
+    this.value = value;
+    this.updateCallout();
+  }
+
+  /**
+   * The callout lives in the page body: the rail scrolls (overflow) and would
+   * clip it. It sits right of the rail, its arrow level with the thumb.
+   */
+  private openCallout(): void {
+    if (this.callout) return;
+    const callout = document.createElement('div');
+    callout.className = 'slider-callout';
+    callout.setAttribute('aria-hidden', 'true'); // the slider's aria-valuetext already says it
+    const arrow = Object.assign(document.createElement('img'), { src: calloutArrow, alt: '', draggable: false });
+    arrow.className = 'slider-callout-arrow';
+    callout.append(arrow, document.createElement('span'));
+    document.body.append(callout);
+    this.callout = callout;
+    this.updateCallout();
+  }
+
+  private closeCallout(): void {
+    this.callout?.remove();
+    this.callout = null;
+  }
+
+  private updateCallout(): void {
+    if (!this.callout) return;
+    const name = this.options.calloutLabel?.() ?? this.options.label;
+    this.callout.lastElementChild!.textContent = `${name}: ${this.options.format(this.value)}`;
+    const rail = (this.element.parentElement ?? this.element).getBoundingClientRect();
+    const thumb = this.thumb.getBoundingClientRect();
+    this.callout.style.left = `${rail.right}px`;
+    this.callout.style.top = `${thumb.top + thumb.height / 2}px`;
   }
 }
 
