@@ -1,19 +1,23 @@
+import { versionNote } from '../persistence/versions';
 import type { VersionEntry } from '../storage/format';
 
 /**
- * The History panel: the open project's versions, newest first, each with a
- * thumbnail of the workspace. "Save version" makes a manual version (also
- * ⌘S). Selecting a version shows what can be done with it: restore, rename,
- * pin (kept by retention) and delete (asks again before deleting).
+ * The History menu (Figma "drawing page (history menu)", node 88:942): the
+ * open project's versions, newest first, each a card with a thumbnail of the
+ * workspace, when it was saved and how. "Save" makes a manual version of the
+ * current state (also ⌘S). Selecting a card shows that version on the canvas
+ * and opens it: its notes, Restore, Pin and Delete (which asks again).
  */
 export interface HistoryActions {
   saveVersion(): void;
   /** Absent: no Restore button. */
   restore?(version: VersionEntry): void;
-  rename(version: VersionEntry, name: string): void;
+  setNote(version: VersionEntry, note: string): void;
   pin(version: VersionEntry, pinned: boolean): void;
   remove(version: VersionEntry): void;
   thumbnail(version: VersionEntry): Promise<Uint8Array | null>;
+  /** The selected version changed: show it on the canvas (null: show the current state again). */
+  preview(version: VersionEntry | null): void;
 }
 
 export class HistoryPanel {
@@ -30,10 +34,10 @@ export class HistoryPanel {
     this.element.hidden = true;
     const header = document.createElement('header');
     const title = Object.assign(document.createElement('h2'), { textContent: 'History' });
-    header.append(title, button('Save version', actions.saveVersion, 'Save a version of the project now (⌘S)'));
+    header.append(title, button('Save', actions.saveVersion, 'Save a version of the project as it is now (⌘S)'));
     const empty = Object.assign(document.createElement('p'), {
       className: 'history-empty',
-      textContent: 'No versions yet. Save one with “Save version” or ⌘S; automatic versions appear as you work.',
+      textContent: 'No versions yet. Save one with “Save” or ⌘S; automatic versions appear as you work.',
     });
     this.element.append(header, this.list, empty);
   }
@@ -45,12 +49,28 @@ export class HistoryPanel {
   setVisible(visible: boolean): void {
     this.element.hidden = !visible;
     if (visible) this.render();
+    else this.select(null); // closing goes back to the current state
+  }
+
+  /** Collapse the selected version (back to the current state). */
+  deselect(): void {
+    this.select(null);
+    if (this.visible) this.render();
   }
 
   setVersions(versions: readonly VersionEntry[]): void {
     this.versions = [...versions].sort((a, b) => b.createdAt - a.createdAt);
-    if (!this.versions.some((v) => v.id === this.selectedId)) this.selectedId = null;
+    const selected = this.versions.find((v) => v.id === this.selectedId) ?? null;
+    if (!selected) this.select(null); // deleted
+    else this.actions.preview(selected); // renamed or pinned: still the same state
     if (this.visible) this.render();
+  }
+
+  private select(id: string | null): void {
+    this.confirmingDelete = false;
+    if (id === this.selectedId) return;
+    this.selectedId = id;
+    this.actions.preview(this.versions.find((v) => v.id === id) ?? null);
   }
 
   private render(): void {
@@ -69,16 +89,15 @@ export class HistoryPanel {
     img.alt = '';
     if (v.thumbnail) void this.imageUrl(v).then((url) => url && (img.src = url));
     const text = document.createElement('div');
-    const name = Object.assign(document.createElement('div'), { className: 'version-name', textContent: v.name });
+    const name = Object.assign(document.createElement('div'), { className: 'version-name', textContent: savedAt(v.createdAt) });
     const meta = Object.assign(document.createElement('div'), {
       className: 'version-meta',
-      textContent: [v.kind === 'auto' ? 'Automatic' : 'Saved', v.pinned ? 'Pinned' : null].filter(Boolean).join(' · '),
+      textContent: [v.kind === 'auto' ? 'Automatic' : 'Manual', v.pinned ? 'Pinned' : null].filter(Boolean).join(' · '),
     });
     text.append(name, meta);
     summary.append(img, text);
     summary.addEventListener('click', () => {
-      this.selectedId = this.selectedId === v.id ? null : v.id;
-      this.confirmingDelete = false;
+      this.select(this.selectedId === v.id ? null : v.id);
       this.render();
     });
     li.append(summary);
@@ -89,32 +108,39 @@ export class HistoryPanel {
   private details(v: VersionEntry): HTMLElement {
     const box = document.createElement('div');
     box.className = 'version-details';
-    const nameInput = document.createElement('input');
-    nameInput.type = 'text';
-    nameInput.value = v.name;
-    nameInput.setAttribute('aria-label', 'Version name');
-    nameInput.addEventListener('change', () => {
-      const name = nameInput.value.trim();
-      if (name && name !== v.name) this.actions.rename(v, name);
+    const notes = document.createElement('label');
+    notes.className = 'version-notes';
+    const noteInput = document.createElement('input');
+    noteInput.type = 'text';
+    noteInput.value = versionNote(v);
+    noteInput.placeholder = 'Add a note';
+    noteInput.addEventListener('change', () => {
+      const note = noteInput.value.trim();
+      if (note !== versionNote(v)) this.actions.setNote(v, note);
     });
+    notes.append(Object.assign(document.createElement('span'), { textContent: 'Notes' }), noteInput);
     const row = document.createElement('div');
-    row.className = 'button-row';
+    row.className = 'version-actions';
     const restore = this.actions.restore;
     if (restore) {
-      row.append(button('Restore', () => restore(v), 'Make this version the working copy (the current state is kept as a version first)'));
+      const run = (): void => {
+        this.deselect(); // the restored state becomes the current one
+        restore(v);
+      };
+      row.append(button('Restore', run, 'Make this version the working copy (the current state is kept as a version first)'));
     }
     row.append(
       button(v.pinned ? 'Unpin' : 'Pin', () => this.actions.pin(v, !v.pinned), v.pinned ? 'Let retention remove it' : 'Always keep this version'),
     );
     const remove = this.confirmingDelete
       ? button('Delete for good', () => this.actions.remove(v), 'Delete this version: this cannot be undone')
-      : button('Delete…', () => {
+      : button('Delete version', () => {
           this.confirmingDelete = true;
           this.render();
         }, 'Delete this version');
+    remove.classList.add('version-delete');
     if (this.confirmingDelete) remove.classList.add('danger');
-    row.append(remove);
-    box.append(nameInput, row);
+    box.append(notes, row, remove);
     return box;
   }
 
@@ -130,6 +156,11 @@ export class HistoryPanel {
     }
     return url;
   }
+}
+
+/** "Saved Dec 2, 2026, 4:47 PM" */
+function savedAt(time: number): string {
+  return `Saved ${new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`;
 }
 
 function button(text: string, onClick: () => void, title: string): HTMLButtonElement {

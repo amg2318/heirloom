@@ -43,6 +43,7 @@ Phase 2 (below) carries over unchanged: an infinite workspace of independent can
 
 Phase 1 (layers, eraser, undo, layers panel, colour picker) carries over unchanged inside each canvas.
 
+- [Design system](docs/design-system.md): the colours, text styles, corners and components every screen uses
 - [Phase 4 on-device checklist](docs/phase4-ipad-checklist.md): what to try on the iPad, starting with the gate
 - [Phase 4 findings](docs/phase4-findings.md): desktop measurements, known issues, risks for the gate
 - [Phase 3 on-device checklist](docs/phase3-ipad-checklist.md): what to try on the iPad

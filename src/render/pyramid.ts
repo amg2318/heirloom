@@ -95,6 +95,8 @@ export interface PlannerCanvas {
    * updated once it is no longer deferred.
    */
   deferUpdates?: boolean;
+  /** Not drawn: never on screen, but its cached tiles are kept (see CanvasRenderState.hidden). */
+  hidden?: boolean;
 }
 
 /** Composite level-0 tile `key` of a canvas into `dst` (a level-0 pool slot). */
@@ -346,6 +348,7 @@ export class PyramidPlanner {
     this.syncCaches(canvases);
 
     const localVisible = (c: PlannerCanvas): Rect | null => {
+      if (c.hidden) return null;
       const r = intersect(c.placement, visible);
       return r && { x: r.x - c.placement.x, y: r.y - c.placement.y, width: r.width, height: r.height };
     };

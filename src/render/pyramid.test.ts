@@ -164,6 +164,19 @@ describe('PyramidPlanner', () => {
     p.plan([], everywhere, 0);
     expect(p.previewPool.usedSlots).toBe(0);
   });
+
+  it('keeps a hidden canvas built without drawing it, and shows it at full resolution again at once', () => {
+    const p = new PyramidPlanner(64, 64, 8);
+    const painted = [tileKey(0, 0), tileKey(1, 0)];
+    settle(p, [canvas('a', 0, 512, 512, painted)]);
+    const hidden = p.plan([{ ...canvas('a', 0, 512, 512, painted), hidden: true }], everywhere, 0);
+    expect(hidden.display).toEqual([]);
+    expect(hidden.composites).toEqual([]);
+    expect(p.cachedTiles('a')[0]).toBe(4); // still built
+    const shown = p.plan([canvas('a', 0, 512, 512, painted)], everywhere, 0);
+    expect(shown.composites).toEqual([]); // nothing to rebuild
+    expect(shown.display.every((q) => q.kind === 'tile' && q.pool === 'level0')).toBe(true);
+  });
 });
 
 describe('Phase 3 hooks: request and tiledView', () => {

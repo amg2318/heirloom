@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { HeadRecord } from '../storage/format';
-import { ActiveTime, addVersionEdit, newVersion, workingCopyUnversioned } from './versions';
+import { ActiveTime, addVersionEdit, newVersion, versionNote, workingCopyUnversioned } from './versions';
 
 const head = (working: string, manifests: string[]): HeadRecord => ({
   projectId: 'p',
@@ -36,5 +36,14 @@ describe('versions', () => {
     t.input(400);
     t.input(10_000); // a long pause counts as the window
     expect(t.ms).toBe(1400);
+  });
+  it('starts automatic versions with a note saying why they were made', () => {
+    expect(newVersion('manual', undefined, 1, null, null).note).toBe('');
+    expect(newVersion('auto', 'session-ended', 1, null, null).note).toBe('Session ended');
+    expect(newVersion('auto', 'before-restore', 1, null, null).note).toBe('Before restore');
+    expect(newVersion('auto', 'active-time', 1, null, null).note).toBe('Autosave');
+    // Versions made before notes existed show the same default.
+    const { note: _, ...old } = { ...newVersion('auto', 'session-ended', 1, 'm1', null), manifestId: 'm1' };
+    expect(versionNote(old)).toBe('Session ended');
   });
 });

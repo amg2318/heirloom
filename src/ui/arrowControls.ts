@@ -255,7 +255,7 @@ export class ArrowControls {
     const inheritorId = line.inheritorId;
     const changeSource = (): void => this.startPicking({ kind: 'source', inheritorId });
     this.bar.replaceChildren(
-      button(line.kind === 'missing' ? 'Relink…' : 'Change source…', changeSource),
+      button(line.kind === 'missing' ? 'Relink' : 'Change source', changeSource),
       button('Delete arrow', () => this.deleteSelected()),
     );
   }
