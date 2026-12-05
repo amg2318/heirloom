@@ -8,7 +8,7 @@ import { flipAffine } from '../document/layerTransform';
 import type { LayerId, RasterLayer } from '../document/paintDocument';
 import { hexToRgb, rgbToHex } from './color';
 import { BlockSection, type BlockSectionActions } from './blockSection';
-import { showFill, visibilityCheckbox } from './formRows';
+import { EFFECT_OPTIONS, showFill, visibilityCheckbox } from './formRows';
 import { icon } from './iconButton';
 import { askForName } from './renameDialog';
 import type { Thumbnails } from './thumbnails';
@@ -27,13 +27,6 @@ export interface LayerActions {
 const BLEND_MODES: { mode: BlendMode; label: string }[] = [
   { mode: 'normal', label: 'Normal' },
   { mode: 'multiply', label: 'Multiply' },
-];
-
-const EFFECTS: { kind: EffectKind | 'none'; label: string }[] = [
-  { kind: 'none', label: 'None' },
-  { kind: 'grayscale', label: 'Grayscale' },
-  { kind: 'invert', label: 'Invert' },
-  { kind: 'posterize', label: 'Posterize' },
 ];
 
 /**
@@ -263,7 +256,7 @@ export class LayersPanel {
     const effect = document.createElement('select');
     effect.className = 'layer-select';
     effect.setAttribute('aria-label', 'Effects');
-    for (const { kind, label } of EFFECTS) effect.append(new Option(label, kind, false, kind === (layer.effect?.kind ?? 'none')));
+    for (const { kind, label } of EFFECT_OPTIONS) effect.append(new Option(label, kind, false, kind === (layer.effect?.kind ?? 'none')));
     effect.addEventListener('change', () => {
       const kind = effect.value as EffectKind | 'none';
       editor.setLayerProps(layer.id, { effect: kind === 'none' ? null : createEffect(kind) });

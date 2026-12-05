@@ -1,11 +1,11 @@
 import { THUMBNAIL_SIZE } from '../config';
 import type { Editor } from '../document/editor';
-import { DEFAULT_POSTERIZE_LEVELS, type Effect } from '../document/effects';
+import { createEffect, DEFAULT_POSTERIZE_LEVELS, type Effect, type EffectKind } from '../document/effects';
 import type { BlockBlendMode, InheritedBlock } from '../document/inheritedBlock';
 import type { CanvasId, PaintDocument } from '../document/paintDocument';
 import type { Workspace } from '../workspace/workspace';
 import type { BlockTool } from './blockTransformMode';
-import { showFill, visibilityCheckbox } from './formRows';
+import { EFFECT_OPTIONS, showFill, visibilityCheckbox } from './formRows';
 import type { Thumbnails } from './thumbnails';
 
 const BLOCK_BLEND_MODES: BlockBlendMode[] = ['normal', 'multiply', 'screen', 'overlay'];
@@ -60,9 +60,6 @@ export class BlockSection {
       block?.source,
       block?.visible,
       block?.effects.map((e) => e.kind),
-      block?.placement.mode,
-      block?.placement.flipX,
-      block?.placement.flipY,
       block?.crop !== undefined,
       ws.canvases.map((c) => [c.id, c.name]),
       block ? null : ws.graph().downstream(doc.id), // which canvases "Inherit from" offers
@@ -94,6 +91,7 @@ export class BlockSection {
     title.textContent = 'Inherited block';
     this.summary = document.createElement('div');
     this.summary.className = 'block-summary';
+    this.summary.hidden = this.open; // the open card shows the details instead (as in the Figma card)
     text.append(title, this.summary);
     const visible = visibilityCheckbox(block.visible, (v) => this.set({ visible: v }));
     main.append(this.thumbnail, text, visible);
@@ -116,25 +114,34 @@ export class BlockSection {
     return row;
   }
 
+  /**
+   * The block's controls, top to bottom as in the Figma card ("inherited block
+   * expanded"): source, opacity, placement, crop, blend, effects, remove.
+   * Laid out like the layer card, with the same classes.
+   */
   private properties(editor: Editor, block: InheritedBlock): HTMLElement {
     const box = document.createElement('div');
-    box.className = 'layer-details block-details';
+    box.className = 'layer-details layer-props block-details';
     const id = editor.doc.id;
     const ws = editor.workspace;
     const source = block.source.kind === 'linked' ? block.source.canvasId : null;
     /** The block as it is now (handlers run later, after other edits). */
     const live = (): InheritedBlock => editor.doc.inherited ?? block;
 
-    // Source
-    const sourceRow = document.createElement('label');
-    sourceRow.className = 'row';
-    const goTo = button('Go to', () => source && this.actions.goToCanvas(source), 'Go to source');
-    goTo.disabled = source === null;
-    sourceRow.append(span('Source'), this.sourceSelect(editor, source, block.source.kind === 'missing' ? 'Source deleted — relink…' : 'Choose…'), goTo);
+    // Source: the canvas it comes from, and a button to go there
+    const sourceSelect = this.sourceSelect(editor, source, block.source.kind === 'missing' ? 'Source deleted, relink' : 'Choose');
+    sourceSelect.className = 'layer-select';
+    sourceSelect.setAttribute('aria-label', 'Source');
+    const jump = button('Jump', () => source && this.actions.goToCanvas(source), 'Go to the source canvas');
+    jump.disabled = source === null;
+    const sourceRow = document.createElement('div');
+    sourceRow.className = 'block-source';
+    sourceRow.append(sourceSelect, jump);
 
-    // Opacity and blend (one slider drag = one undo step)
+    // Opacity (one slider drag = one undo step)
     const opacity = this.input('opacity', 'range', { min: '0', max: '1', step: '0.01' });
-    opacity.className = 'fill-slider';
+    opacity.className = 'fill-slider layer-opacity';
+    opacity.setAttribute('aria-label', 'Opacity');
     opacity.addEventListener('input', () => {
       showFill(opacity);
       this.set({ opacity: Number(opacity.value) }, `block-opacity-${id}-${this.opacityDrag}`);
@@ -142,93 +149,86 @@ export class BlockSection {
     opacity.addEventListener('change', () => this.opacityDrag++);
     const opacityOut = document.createElement('output');
     opacityOut.dataset.field = 'opacityText';
+    const opacityLabel = label('Opacity');
+    opacityLabel.append(opacityOut);
+
+    // Placement
+    const place = (changes: Parameters<Workspace['placeBlock']>[1]): void => ws.placeBlock(id, changes);
+    const transform = button('Transform', () => this.actions.editBlock(id, 'transform'), 'Move, scale and rotate the block on the canvas');
+    transform.dataset.field = 'transform';
+    const flipX = button('Flip X', () => place({ flipX: !live().placement.flipX }), 'Flip the block horizontally');
+    const flipY = button('Flip Y', () => place({ flipY: !live().placement.flipY }), 'Flip the block vertically');
+    const placement = buttonGrid(
+      transform,
+      button('Refit', () => ws.refitBlock(id), 'Fit the block inside the canvas again'),
+      flipX,
+      flipY,
+    );
+
+    // Crop: on the canvas, by dragging the block's edges
+    const crop = button('Crop', () => this.actions.editBlock(id, 'crop'), 'Crop the block on the canvas by dragging its edges');
+    crop.dataset.field = 'crop';
+    const resetCrop = button('Reset', () => ws.setBlock(id, { crop: undefined }, 'Crop inherited block'), 'Show the whole source again');
+    resetCrop.disabled = block.crop === undefined;
+
+    // Blend
     const blend = document.createElement('select');
-    for (const mode of BLOCK_BLEND_MODES) blend.append(new Option(mode, mode));
+    blend.className = 'layer-select';
+    blend.setAttribute('aria-label', 'Blend');
+    for (const mode of BLOCK_BLEND_MODES) blend.append(new Option(capitalise(mode), mode));
     blend.addEventListener('change', () => this.set({ blendMode: blend.value as BlockBlendMode }));
     this.fields.set('blendMode', blend);
 
-    // Placement: centre (canvas px), scale (%), rotation (°), flips
-    const place = (changes: Parameters<Workspace['placeBlock']>[1]): void => ws.placeBlock(id, changes);
-    const x = this.numberField('x', (v) => place({ x: v }));
-    const y = this.numberField('y', (v) => place({ y: v }));
-    const scale = this.numberField('scale', (v) => v > 0 && place({ scale: v / 100 }));
-    const rotation = this.numberField('rotation', (v) => place({ rotation: (v * Math.PI) / 180 }));
-    const flipX = button('Flip H', () => place({ flipX: !live().placement.flipX }), 'Flip horizontally');
-    const flipY = button('Flip V', () => place({ flipY: !live().placement.flipY }), 'Flip vertically');
-    flipX.classList.toggle('active', block.placement.flipX);
-    flipY.classList.toggle('active', block.placement.flipY);
-    const refit = button('Refit', () => ws.refitBlock(id), 'Fit the block inside the canvas again');
-    const placement = grid([
-      [span('Position'), x, y],
-      [span('Scale %'), scale, span('')],
-      [span('Rotate °'), rotation, span('')],
-    ]);
-    const transform = button('Transform', () => this.actions.editBlock(id, 'transform'), 'Move, scale and rotate the block on the canvas (tap again to finish)');
-    transform.dataset.field = 'transform';
-    const placementButtons = buttons(transform, flipX, flipY, refit);
-    const mode = span(block.placement.mode === 'fit' ? 'Placement: fit inside' : 'Placement: custom');
-    mode.className = 'block-mode';
-
-    // Crop: on the canvas, by dragging the block's edges
-    const crop = button('Crop', () => this.actions.editBlock(id, 'crop'), 'Crop the block on the canvas by dragging its edges (tap again to finish)');
-    crop.dataset.field = 'crop';
-    const resetCrop = button('Reset crop', () => ws.setBlock(id, { crop: undefined }, 'Crop inherited block'), 'Show the whole source');
-    resetCrop.disabled = block.crop === undefined;
-
-    // Effects, applied in this order
-    const effectsBox = document.createElement('div');
-    effectsBox.className = 'buttons';
-    const has = (kind: Effect['kind']): Effect | undefined => live().effects.find((e) => e.kind === kind);
-    const setEffects = (next: Effect[]): void => this.set({ effects: next }, null, 'Inherited block effects');
-    const toggle = (kind: Effect['kind'], label: string): HTMLButtonElement => {
-      const on = has(kind) !== undefined;
-      const b = button(label, () => {
-        const on = has(kind) !== undefined;
-        const effects = ['grayscale', 'invert', 'posterize'].flatMap((k): Effect[] => {
-          const existing = has(k as Effect['kind']);
-          const wanted = k === kind ? !on : existing !== undefined;
-          if (!wanted) return [];
-          if (existing) return [existing];
-          return [k === 'posterize' ? { kind: 'posterize', levels: DEFAULT_POSTERIZE_LEVELS } : { kind: k as 'grayscale' | 'invert' }];
-        });
-        setEffects(effects);
-      }, on ? `Turn ${label.toLowerCase()} off` : `Turn ${label.toLowerCase()} on`);
-      b.classList.toggle('active', on);
-      return b;
-    };
-    effectsBox.append(toggle('grayscale', 'Grayscale'), toggle('invert', 'Invert'), toggle('posterize', 'Posterize'));
-    const posterize = has('posterize');
-    let levelsRow: HTMLElement | null = null;
-    if (posterize) {
-      const levels = this.numberField('levels', (v) => {
-        const n = Math.round(clamp(v, 2, 32));
-        setEffects(live().effects.map((e) => (e.kind === 'posterize' ? { kind: 'posterize', levels: n } : e)));
-      });
-      levelsRow = grid([[span('Levels'), levels, span('')]]);
-    }
+    // Effects: one at a time, as on a layer
+    const effect = document.createElement('select');
+    effect.className = 'layer-select';
+    effect.setAttribute('aria-label', 'Effects');
+    for (const { kind, label } of EFFECT_OPTIONS) effect.append(new Option(label, kind));
+    effect.addEventListener('change', () => {
+      const kind = effect.value as EffectKind | 'none';
+      this.set({ effects: kind === 'none' ? [] : [createEffect(kind)] }, null, 'Inherited block effects');
+    });
+    this.fields.set('effect', effect);
+    const levels = block.effects.some((e) => e.kind === 'posterize') ? this.levelsRow(live) : null;
 
     const remove = button('Remove inherited block', () => {
       this.open = false;
       ws.removeBlock(id);
     }, 'Delete the block and all its settings');
-    remove.classList.add('danger');
+    remove.classList.add('danger', 'block-remove');
 
     box.append(
+      label('Source'),
       sourceRow,
-      row('Opacity', opacity, opacityOut),
-      row('Blend', blend),
-      heading('Placement'),
-      mode,
+      opacityLabel,
+      opacity,
+      label('Placement'),
       placement,
-      placementButtons,
-      heading('Crop'),
-      buttons(crop, resetCrop),
-      heading('Effects'),
-      effectsBox,
-      ...(levelsRow ? [levelsRow] : []),
-      buttons(remove),
+      label('Crop'),
+      buttonGrid(crop, resetCrop),
+      label('Blend'),
+      blend,
+      label('Effects'),
+      effect,
+      ...(levels ? [levels] : []),
+      remove,
     );
     return box;
+  }
+
+  /** Posterize's number of levels (2–32); commits on Enter or leaving the field: one undo step. */
+  private levelsRow(live: () => InheritedBlock): HTMLElement {
+    const input = this.numberField('levels', (v) => {
+      const n = Math.round(clamp(v, 2, 32));
+      const effects = live().effects.map((e): Effect => (e.kind === 'posterize' ? { kind: 'posterize', levels: n } : e));
+      this.set({ effects }, null, 'Inherited block effects');
+    });
+    Object.assign(input, { min: '2', max: '32', step: '1' });
+    input.setAttribute('aria-label', 'Posterize levels');
+    const row = label('Levels');
+    row.classList.add('layer-levels');
+    row.append(input);
+    return row;
   }
 
   /** Canvases this one can inherit from; those that would make a cycle are disabled. */
@@ -254,14 +254,10 @@ export class BlockSection {
 
   private refreshValues(block: InheritedBlock, ws: Workspace): void {
     if (this.summary) this.summary.textContent = summaryText(block, ws);
-    const p = block.placement;
     const values: Record<string, string> = {
       opacity: String(block.opacity),
       blendMode: block.blendMode,
-      x: round(p.x),
-      y: round(p.y),
-      scale: round(p.scale * 100, 1),
-      rotation: round((p.rotation * 180) / Math.PI, 1),
+      effect: block.effects[0]?.kind ?? 'none',
       levels: String(block.effects.find((e) => e.kind === 'posterize')?.levels ?? DEFAULT_POSTERIZE_LEVELS),
     };
     for (const [key, field] of this.fields) {
@@ -270,12 +266,12 @@ export class BlockSection {
     const tool = this.editor ? this.actions.blockTool(this.editor.doc.id) : null;
     const transform = this.element.querySelector<HTMLButtonElement>('button[data-field="transform"]');
     if (transform) {
-      transform.textContent = tool === 'transform' ? 'Done transforming' : 'Transform';
+      transform.textContent = tool === 'transform' ? 'Done' : 'Transform';
       transform.classList.toggle('active', tool === 'transform');
     }
     const crop = this.element.querySelector<HTMLButtonElement>('button[data-field="crop"]');
     if (crop) {
-      crop.textContent = tool === 'crop' ? 'Done cropping' : 'Crop';
+      crop.textContent = tool === 'crop' ? 'Done' : 'Crop';
       crop.classList.toggle('active', tool === 'crop');
     }
     const out = this.element.querySelector<HTMLOutputElement>('output[data-field="opacityText"]');
@@ -341,11 +337,6 @@ function summaryText(block: InheritedBlock, ws: Workspace): string {
   return `${state} · ${Math.round(block.opacity * 100)}% · ${block.blendMode}`;
 }
 
-function round(v: number, digits = 0): string {
-  const k = 10 ** digits;
-  return String(Math.round(v * k) / k);
-}
-
 function clamp(v: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, v));
 }
@@ -354,31 +345,23 @@ function span(text: string): HTMLSpanElement {
   return Object.assign(document.createElement('span'), { textContent: text });
 }
 
-function heading(text: string): HTMLElement {
-  const h = document.createElement('h3');
-  h.textContent = text;
-  return h;
+function capitalise(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-function row(label: string, ...controls: HTMLElement[]): HTMLElement {
-  const r = document.createElement('label');
-  r.className = 'row';
-  r.append(span(label), ...controls);
-  return r;
+function label(text: string): HTMLElement {
+  const row = document.createElement('div');
+  row.className = 'layer-label';
+  row.append(span(text));
+  return row;
 }
 
-function grid(rows: HTMLElement[][]): HTMLElement {
-  const box = document.createElement('div');
-  box.className = 'block-grid';
-  for (const cells of rows) box.append(...cells);
-  return box;
-}
-
-function buttons(...items: HTMLElement[]): HTMLElement {
-  const box = document.createElement('div');
-  box.className = 'buttons';
-  box.append(...items);
-  return box;
+/** Buttons in two equal columns, as on the layer card. */
+function buttonGrid(...items: HTMLButtonElement[]): HTMLElement {
+  const grid = document.createElement('div');
+  grid.className = 'layer-actions';
+  grid.append(...items);
+  return grid;
 }
 
 function button(text: string, onClick: () => void, title: string): HTMLButtonElement {

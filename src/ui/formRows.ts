@@ -1,5 +1,15 @@
 /** Small form helpers shared by the drawing page's popovers. */
 
+import type { EffectKind } from '../document/effects';
+
+/** The Effects menu's choices (layer card and inherited block card). */
+export const EFFECT_OPTIONS: { kind: EffectKind | 'none'; label: string }[] = [
+  { kind: 'none', label: 'None' },
+  { kind: 'grayscale', label: 'Grayscale' },
+  { kind: 'invert', label: 'Invert' },
+  { kind: 'posterize', label: 'Posterize' },
+];
+
 /** A labelled row: name, control and an optional value readout. */
 export function row(labelText: string, control: HTMLElement, value?: HTMLElement): HTMLElement {
   const label = document.createElement('label');
