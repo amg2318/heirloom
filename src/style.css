@@ -1123,8 +1123,7 @@ body {
   border: 1px dashed var(--color-line);
 }
 
-.block-summary,
-.block-mode {
+.block-summary {
   font: var(--text-small);
   color: var(--color-text-secondary);
   overflow: hidden;
@@ -1152,32 +1151,56 @@ body {
   font: inherit;
 }
 
-.block-details h3 {
-  margin: 8px 0 0;
-  font: var(--text-small);
-  color: var(--color-text-secondary);
+
+/* The open block's controls, spaced as in the Figma card ("inherited block expanded"),
+   on top of the layer card's .layer-props rules: 16 px between sections, 8 px label → control. */
+.block-details {
+  margin-top: -5px; /* the Source label sits 79 px below the card's top */
+  padding: 0 15px 17px 16px;
 }
 
-.block-grid {
+.block-source {
   display: grid;
-  grid-template-columns: 6.5em 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) 57px;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  margin-top: 6px;
 }
 
-.block-grid input[type='number'] {
-  min-width: 0;
-  min-height: var(--field-height);
-  font: inherit;
-  border: 0;
+.panel .block-source button,
+.panel .block-details .block-remove {
+  min-height: var(--button-height);
+  padding: 8px 12px;
   border-radius: var(--radius-sm);
-  padding: 0 8px;
-  background: var(--color-field);
-  color: var(--color-text);
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  font: var(--text-small);
 }
 
-.block-details select {
-  min-width: 0;
+.panel .block-source button {
+  padding: 8px;
+}
+
+.panel .block-source .layer-select {
+  margin-top: 0;
+}
+
+.panel .block-details .block-source + .layer-label {
+  margin-top: 18px;
+}
+
+.panel .block-details .layer-opacity + .layer-label,
+.panel .block-details .layer-select + .layer-label {
+  margin-top: 16px;
+}
+
+.panel .block-details .block-remove {
+  margin-top: 16px;
+}
+
+.panel .block-details .block-remove.danger {
+  background: var(--color-danger);
+  color: var(--color-text);
 }
 
 /* --- Block-transform mode ---------------------------------------------------- */
@@ -1782,11 +1805,6 @@ body {
 
 .menu .row > :last-child:nth-child(2):not([type='checkbox']) {
   grid-column: 1 / -1; /* a lone control (e.g. a dropdown) takes the full width */
-}
-
-.menu .block-grid {
-  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
-  font: var(--text-small);
 }
 
 /* Buttons: like the layer card's actions, but on the menu's background. */
