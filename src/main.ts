@@ -457,6 +457,7 @@ async function main(): Promise<void> {
     getView: () => view,
     setView,
     strokeBegin(sample) {
+      closeBrushMenu(); // drawing outside the Brushes menu closes it
       metrics.counters.strokes++;
       metrics.noteInput([sample], sample.timeStamp);
       strokes.begin(sample);
@@ -738,6 +739,11 @@ async function main(): Promise<void> {
     brushPanel,
     brushMenu,
   ];
+  function closeBrushMenu(): void {
+    if (!brushMenu.visible) return;
+    brushMenu.setVisible(false);
+    refreshUi(); // clears the Brush button's outline
+  }
   function togglePanel(panel: { visible: boolean; setVisible(v: boolean): void }): void {
     const show = !panel.visible;
     for (const p of sidePanels()) p.setVisible(p === panel && show);
@@ -969,9 +975,14 @@ async function main(): Promise<void> {
       picker.toggle();
       refreshUi(); // clears the Brushes and Brush settings buttons' outlines
     },
+    // As in Procreate: the first tap picks the brush; tapping it again while it is the
+    // tool (brush or bucket) opens or closes the Brushes menu.
     toggleBrushes: () => {
+      if (tools.current !== 'brush' && tools.current !== 'fill') {
+        selectTool('brush');
+        return;
+      }
       picker.close();
-      if (tools.current !== 'brush' && tools.current !== 'fill') selectTool('brush');
       togglePanel(brushMenu);
     },
     settingsChanged: () => brushPanel.refresh(),
